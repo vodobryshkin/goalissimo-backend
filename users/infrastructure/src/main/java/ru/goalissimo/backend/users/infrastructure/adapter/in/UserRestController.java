@@ -40,7 +40,7 @@ public class UserRestController {
     public ResponseEntity<UserRegisterResult> register(
             @Valid @RequestBody UserRegisterRequest request
     ) {
-        UserRegisterResult result = inPort.register(request.username(), request.password());
+        UserRegisterResult result = inPort.register(request.getUsername(), request.getPassword());
         return ResponseEntity.status(HttpStatus.CREATED).body(result);
     }
 }

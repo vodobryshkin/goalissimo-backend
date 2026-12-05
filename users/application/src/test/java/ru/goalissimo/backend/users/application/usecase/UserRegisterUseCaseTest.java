@@ -37,8 +37,8 @@ class UserRegisterUseCaseTest {
 
         var result = useCase.register(USERNAME, PASSWORD);
 
-        assertThat(result.id()).isEqualTo(12L);
-        assertThat(result.username()).isEqualTo(USERNAME);
+        assertThat(result.getId()).isEqualTo(12L);
+        assertThat(result.getUsername()).isEqualTo(USERNAME);
 
         var order = inOrder(users, hasher);
         order.verify(users).existsByUsername(USERNAME);

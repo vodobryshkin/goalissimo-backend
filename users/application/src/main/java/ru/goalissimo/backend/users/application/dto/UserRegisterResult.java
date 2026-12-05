@@ -1,12 +1,16 @@
 package ru.goalissimo.backend.users.application.dto;
 
+import lombok.Data;
+
 /**
  * Идентификатор и логин зарегистрированного пользователя.
- *
- * @param id идентификатор пользователя
- * @param username логин
  */
-public record UserRegisterResult(
-        Long id, String username
-) {
+@Data
+public final class UserRegisterResult {
+
+    /** Идентификатор пользователя. */
+    private final Long id;
+
+    /** Логин пользователя. */
+    private final String username;
 }
