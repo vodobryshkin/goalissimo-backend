@@ -10,20 +10,31 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class UserModelTest {
 
+    private static final String PASSWORD_HASH = "test-hash";
+
     @Test
     void creates_account_before_id_and_profile_are_assigned() {
-        var user = UserModel.register("captain", "test-hash");
+        String username = "a".repeat(255);
+        var user = UserModel.register(username, PASSWORD_HASH);
 
         assertThat(user).isEqualTo(
-                new UserModel(null, "captain", null, null, "test-hash", null, null, null)
+                new UserModel(null, username, null, null, PASSWORD_HASH, null, null, null)
         );
+    }
+
+    @Test
+    void rejects_username_longer_than_the_storage_limit() {
+        String username = "a".repeat(256);
+
+        assertThatThrownBy(() -> UserModel.register(username, PASSWORD_HASH))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = "  ")
     void rejects_missing_username(String username) {
-        assertThatThrownBy(() -> UserModel.register(username, "test-hash"))
+        assertThatThrownBy(() -> UserModel.register(username, PASSWORD_HASH))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Логин обязателен");
     }

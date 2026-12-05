@@ -144,6 +144,14 @@ class GoalissimoApplicationTests {
         assertThat(result.getResponse().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
     }
 
+    @Test
+    void username_longer_than_the_storage_limit_returns_bad_request() throws Exception {
+        String username = "a".repeat(256);
+        var result = mvc.perform(registrationRequest(username, PASSWORD)).andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+    }
+
     private MockHttpServletRequestBuilder registrationRequest(String username, String password) {
         String body = "{\"username\":\"%s\",\"password\":\"%s\"}".formatted(username, password);
         return post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body);

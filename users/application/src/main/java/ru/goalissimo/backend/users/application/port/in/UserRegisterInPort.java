@@ -15,7 +15,7 @@ public interface UserRegisterInPort {
      * @param username логин
      * @param password исходный пароль
      * @return идентификатор и логин сохранённого пользователя
-     * @throws IllegalArgumentException если логин или пароль отсутствует либо пуст
+     * @throws IllegalArgumentException если логин недопустим или пароль отсутствует либо пуст
      * @throws UserNameAlreadyExist если логин уже занят
      */
     UserRegisterResult register(String username, String password);

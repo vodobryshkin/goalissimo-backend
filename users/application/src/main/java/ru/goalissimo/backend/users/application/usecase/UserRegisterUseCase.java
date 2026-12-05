@@ -43,6 +43,6 @@ public class UserRegisterUseCase implements UserRegisterInPort {
         String passwordHash = passwordHasherOutPort.hash(password);
         UserModel saved = userRegisterOutPort.save(UserModel.register(username, passwordHash));
 
-        return new UserRegisterResult(saved.id(), saved.username());
+        return new UserRegisterResult(saved.getId(), saved.getUsername());
     }
 }
