@@ -34,20 +34,20 @@ public class UserRegisterRequest {
     private String password;
 
     /**
-     * Полное имя игрока.
+     * Полное имя пользователя.
      */
     @Size(max = 255, message = "FULL_NAME_TOO_LONG")
     private String fullName;
 
     /**
-     * Электронная почта игрока.
+     * Электронная почта пользователя.
      */
     @Email(message = "INVALID_EMAIL")
     @Size(max = 255, message = "EMAIL_TOO_LONG")
     private String email;
 
     /**
-     * Пол игрока.
+     * Пол пользователя.
      */
     private Gender gender;
 
@@ -63,6 +63,12 @@ public class UserRegisterRequest {
     private PlayerProfileRequest player;
 
     /**
+     * Данные профиля тренера.
+     */
+    @Valid
+    private CoachProfileRequest coach;
+
+    /**
      * Создаёт запрос на базовую регистрацию.
      *
      * @param username логин
@@ -76,14 +82,19 @@ public class UserRegisterRequest {
     /**
      * Проверяет соответствие профиля выбранной категории регистрации.
      *
-     * @return true, если набор полей соответствует базовой регистрации или регистрации игрока
+     * @return true, если набор полей соответствует выбранному варианту регистрации
      */
     @AssertTrue(message = "INVALID_REGISTRATION_PROFILE")
     public boolean isRoleProfileValid() {
         if (requestedRole == null) {
-            return player == null && fullName == null && email == null && gender == null;
+            return player == null && coach == null && fullName == null && email == null
+                    && gender == null;
         }
-        return player != null && StringUtils.hasText(fullName)
+        boolean profileMatches = switch (requestedRole) {
+            case PLAYER -> player != null && coach == null;
+            case COACH -> coach != null && player == null;
+        };
+        return profileMatches && StringUtils.hasText(fullName)
                 && StringUtils.hasText(email) && gender != null;
     }
 
@@ -91,6 +102,7 @@ public class UserRegisterRequest {
      * Категория, выбранная пользователем при регистрации.
      */
     public enum RequestedRole {
-        PLAYER
+        PLAYER,
+        COACH
     }
 }
