@@ -37,7 +37,7 @@ public class UserRegisterUseCase implements UserRegisterInPort {
             throw new IllegalArgumentException("Пароль обязателен");
         }
         if (userRegisterOutPort.existsByUsername(username)) {
-            throw new UserNameAlreadyExist("Пользователь с таким логином уже существует");
+            throw new UserNameAlreadyExist();
         }
 
         String passwordHash = passwordHasherOutPort.hash(password);

@@ -7,15 +7,24 @@ import java.io.Serial;
  */
 public class UserNameAlreadyExist extends RuntimeException {
 
+    private static final String MESSAGE = "Пользователь с таким логином уже существует";
+
     @Serial
     private static final long serialVersionUID = 1L;
 
     /**
-     * Создаёт исключение с причиной отказа.
-     *
-     * @param message описание конфликта
+     * Создаёт исключение при обнаружении занятого логина.
      */
-    public UserNameAlreadyExist(String message) {
-        super(message);
+    public UserNameAlreadyExist() {
+        this(null);
+    }
+
+    /**
+     * Создаёт исключение при нарушении уникальности логина в хранилище.
+     *
+     * @param cause исходная ошибка хранилища
+     */
+    public UserNameAlreadyExist(Throwable cause) {
+        super(MESSAGE, cause);
     }
 }

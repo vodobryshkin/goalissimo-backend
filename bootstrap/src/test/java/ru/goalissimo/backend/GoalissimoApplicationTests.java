@@ -1,6 +1,8 @@
 package ru.goalissimo.backend;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -13,6 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -22,6 +25,10 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import ru.goalissimo.backend.users.application.exception.UserNameAlreadyExist;
+import ru.goalissimo.backend.users.application.port.out.UserRegisterOutPort;
+import ru.goalissimo.backend.users.domain.model.UserModel;
+import ru.goalissimo.backend.users.domain.model.UserModel.Gender;
 
 /**
  * Тесты запуска приложения Goalissimo.
@@ -43,11 +50,13 @@ class GoalissimoApplicationTests {
 
     private final MockMvc mvc;
     private final JdbcClient jdbc;
+    private final UserRegisterOutPort users;
 
     @Autowired
-    GoalissimoApplicationTests(MockMvc mvc, JdbcClient jdbc) {
+    GoalissimoApplicationTests(MockMvc mvc, JdbcClient jdbc, UserRegisterOutPort users) {
         this.mvc = mvc;
         this.jdbc = jdbc;
+        this.users = users;
     }
 
     /**
@@ -91,6 +100,34 @@ class GoalissimoApplicationTests {
                 .andExpect(jsonPath("$.status").value(409));
 
         assertThat(passwordHash(username)).isEqualTo(originalHash);
+    }
+
+    @Test
+    void duplicate_insert_reports_username_conflict_after_another_registration_saves() {
+        String username = "defender";
+        UserModel first = UserModel.register(username, "first-hash");
+        UserModel second = UserModel.register(username, "second-hash");
+        users.save(first);
+
+        // Имитируем сохранение второго запроса, который уже прошёл проверку доступности логина.
+        assertThatThrownBy(() -> users.save(second)).isInstanceOf(UserNameAlreadyExist.class);
+    }
+
+    @Test
+    void duplicate_email_keeps_its_original_database_error() {
+        String email = "playmaker@example.test";
+        UserModel first = new UserModel(null, "playmaker", null, Gender.MALE, "first-hash", email, null, null);
+        UserModel second = new UserModel(null, "winger", null, Gender.FEMALE, "second-hash", email, null, null);
+        users.save(first);
+
+        assertThatThrownBy(() -> users.save(second)).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void other_http_methods_still_require_authentication() throws Exception {
+        var result = mvc.perform(get(REGISTER_URL).accept(MediaType.APPLICATION_JSON)).andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
     }
 
     @ParameterizedTest

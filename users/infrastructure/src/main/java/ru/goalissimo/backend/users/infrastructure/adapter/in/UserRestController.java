@@ -5,24 +5,41 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import ru.goalissimo.backend.users.application.dto.UserRegisterResult;
 import ru.goalissimo.backend.users.application.port.in.UserRegisterInPort;
 import ru.goalissimo.backend.users.infrastructure.dto.web.UserRegisterRequest;
 
+/**
+ * HTTP-операции с учётными записями.
+ */
 @RestController
-@RequestMapping("/api/v1/users")
 public class UserRestController {
+
+    /** Путь регистрации для контроллера и конфигурации доступа. */
+    public static final String REGISTER_PATH = "/api/v1/users/register";
 
     private final UserRegisterInPort inPort;
 
+    /**
+     * Создаёт контроллер регистрации.
+     *
+     * @param userRegisterInPort входной порт регистрации
+     */
     public UserRestController(UserRegisterInPort userRegisterInPort) {
         this.inPort = userRegisterInPort;
     }
 
-    @PostMapping("/register")
-    public ResponseEntity<UserRegisterResult> register(@Valid @RequestBody UserRegisterRequest request) {
+    /**
+     * Регистрирует учётную запись.
+     *
+     * @param request логин и пароль
+     * @return 201 с идентификатором и логином, 400 при неверном запросе или 409 при занятом логине
+     */
+    @PostMapping(REGISTER_PATH)
+    public ResponseEntity<UserRegisterResult> register(
+            @Valid @RequestBody UserRegisterRequest request
+    ) {
         UserRegisterResult result = inPort.register(request.username(), request.password());
         return ResponseEntity.status(HttpStatus.CREATED).body(result);
     }

@@ -31,6 +31,7 @@ dependencies {
         "org.springframework.boot:spring-boot-starter-liquibase"
     )
     implementation("org.springframework.security:spring-security-crypto")
+    implementation("org.springframework.boot:spring-boot-starter-security")
 
     runtimeOnly("org.bouncycastle:bcprov-jdk18on:1.87")
     runtimeOnly("org.postgresql:postgresql")
