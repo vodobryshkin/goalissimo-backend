@@ -23,11 +23,13 @@ public record UserModel(
         String avatarLink
 ) {
 
-    /** Проверяет обязательные данные учётной записи. */
+    /**
+     * Проверяет обязательные данные учётной записи.
+     *
+     * @throws IllegalArgumentException если логин или хеш пароля отсутствует либо пуст
+     */
     public UserModel {
-        if (username == null || username.isBlank()) {
-            throw new IllegalArgumentException("Логин обязателен");
-        }
+        validateUsername(username);
         if (passwordHash == null || passwordHash.isBlank()) {
             throw new IllegalArgumentException("Хеш пароля обязателен");
         }
@@ -39,9 +41,22 @@ public record UserModel(
      * @param username логин
      * @param passwordHash хеш пароля
      * @return новая учётная запись
+     * @throws IllegalArgumentException если логин или хеш пароля отсутствует либо пуст
      */
     public static UserModel register(String username, String passwordHash) {
         return new UserModel(null, username, null, null, passwordHash, null, null, null);
+    }
+
+    /**
+     * Проверяет, что указан логин учётной записи.
+     *
+     * @param username логин
+     * @throws IllegalArgumentException если логин отсутствует либо пуст
+     */
+    public static void validateUsername(String username) {
+        if (username == null || username.isBlank()) {
+            throw new IllegalArgumentException("Логин обязателен");
+        }
     }
 
     /** Значения пола. */

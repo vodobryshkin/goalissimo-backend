@@ -1,0 +1,83 @@
+package ru.goalissimo.backend.users.application.usecase;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+import ru.goalissimo.backend.users.application.exception.UserNameAlreadyExist;
+import ru.goalissimo.backend.users.application.port.out.PasswordHasherOutPort;
+import ru.goalissimo.backend.users.application.port.out.UserRegisterOutPort;
+import ru.goalissimo.backend.users.domain.model.UserModel;
+
+// Каждый сценарий проверяет результат и связанные с ним вызовы исходящих портов.
+@SuppressWarnings("PMD.UnitTestContainsTooManyAsserts")
+class UserRegisterUseCaseTest {
+
+    private static final String USERNAME = "captain";
+    private static final String PASSWORD = "test-password";
+
+    private final UserRegisterOutPort users = mock(UserRegisterOutPort.class);
+    private final PasswordHasherOutPort hasher = mock(PasswordHasherOutPort.class);
+    private final UserRegisterUseCase useCase = new UserRegisterUseCase(users, hasher);
+
+    @Test
+    void saves_account_with_hashed_password_and_returns_saved_identity() {
+        String hash = "test-hash";
+        UserModel newUser = UserModel.register(USERNAME, hash);
+        UserModel savedUser = new UserModel(12L, USERNAME, null, null, hash, null, null, null);
+        when(hasher.hash(PASSWORD)).thenReturn(hash);
+        when(users.save(newUser)).thenReturn(savedUser);
+
+        var result = useCase.register(USERNAME, PASSWORD);
+
+        assertThat(result.id()).isEqualTo(12L);
+        assertThat(result.username()).isEqualTo(USERNAME);
+
+        var order = inOrder(users, hasher);
+        order.verify(users).existsByUsername(USERNAME);
+        order.verify(hasher).hash(PASSWORD);
+        order.verify(users).save(newUser);
+    }
+
+    @Test
+    void rejects_registration_when_username_is_taken() {
+        when(users.existsByUsername(USERNAME)).thenReturn(true);
+
+        assertThatThrownBy(() -> useCase.register(USERNAME, PASSWORD))
+                .isInstanceOf(UserNameAlreadyExist.class);
+
+        var order = inOrder(users);
+        order.verify(users).existsByUsername(USERNAME);
+        order.verifyNoMoreInteractions();
+        verifyNoInteractions(hasher);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "  ")
+    void rejects_missing_username_before_accessing_ports(String username) {
+        assertThatThrownBy(() -> useCase.register(username, PASSWORD))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Логин обязателен");
+
+        verifyNoInteractions(users, hasher);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "  ")
+    void rejects_missing_password_before_accessing_ports(String password) {
+        assertThatThrownBy(() -> useCase.register(USERNAME, password))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Пароль обязателен");
+
+        verifyNoInteractions(users, hasher);
+    }
+}
