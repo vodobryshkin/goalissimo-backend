@@ -109,6 +109,67 @@ class GoalissimoApplicationTests {
     }
 
     @Test
+    void player_registration_saves_account_and_profile() throws Exception {
+        String body =
+                """
+                {
+                  "username":"new-player", "password":"test-password", "fullName":"Новый Игрок",
+                  "email":"player@example.test", "gender":"MALE", "requestedRole":"PLAYER",
+                  "player":{"heightMeters":1.82,"weightKilograms":76.5,"handedness":"LEFT"}
+                }
+                """;
+        mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+
+        var profile = jdbc.sql(
+                    """
+                    select u.full_name, u.gender, u.email, cast(p.height_meters as text) as height_meters,
+                           cast(p.weight_kilograms as text) as weight_kilograms,
+                           p.handedness, a.authority_title
+                    from users u join players p on p.user_id = u.user_id
+                    join authorities a on a.user_id = u.user_id
+                    where u.username = 'new-player'
+                    """)
+                .query().singleRow();
+
+        assertThat(profile).containsEntry("full_name", "Новый Игрок")
+                .containsEntry("gender", "male")
+                .containsEntry("email", "player@example.test")
+                .containsEntry("height_meters", "1.82")
+                .containsEntry("weight_kilograms", "76.5")
+                .containsEntry("handedness", "LEFT")
+                .containsEntry("authority_title", "ROLE_USER");
+    }
+
+    @Test
+    void player_registration_rejects_duplicate_email() throws Exception {
+        String body =
+                """
+                {"username":"%s","password":"test-password","fullName":"Игрок",
+                 "email":"duplicate-player@example.test","gender":"MALE","requestedRole":"PLAYER","player":{}}
+                """;
+        mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted("first-player")))
+                .andExpect(status().isCreated());
+
+        String response = mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted("second-player")))
+                .andExpect(status().isConflict())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(response).contains("EMAIL_ALREADY_EXISTS");
+    }
+
+    @Test
+    void player_registration_rejects_missing_profile() throws Exception {
+        String body = "{\"username\":\"invalid-player\",\"password\":\"test-password\","
+                + "\"requestedRole\":\"PLAYER\"}";
+        var response = mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andReturn().getResponse();
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+    }
+
+    @Test
     void duplicate_registration_returns_conflict_and_keeps_original_account() throws Exception {
         String username = "goalkeeper";
         mvc.perform(registrationRequest(username, PASSWORD)).andExpect(status().isCreated());

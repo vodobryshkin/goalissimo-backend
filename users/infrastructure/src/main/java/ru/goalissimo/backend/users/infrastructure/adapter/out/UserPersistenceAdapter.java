@@ -4,8 +4,10 @@ import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
+import ru.goalissimo.backend.users.application.exception.UserEmailAlreadyExists;
 import ru.goalissimo.backend.users.application.exception.UserNameAlreadyExist;
 import ru.goalissimo.backend.users.application.port.out.UserRegisterOutPort;
+import ru.goalissimo.backend.users.domain.model.PlayerProfile;
 import ru.goalissimo.backend.users.domain.model.UserModel;
 import ru.goalissimo.backend.users.domain.model.UserRole;
 import ru.goalissimo.backend.users.infrastructure.persistence.entity.UserEntity;
@@ -57,16 +59,49 @@ public class UserPersistenceAdapter implements UserRegisterOutPort {
     @Override
     @Transactional
     public UserModel save(UserModel user, UserRole role) {
+        return persist(user, role, null);
+    }
+
+    /**
+     * Сохраняет учётную запись, базовую роль и профиль игрока в одной транзакции.
+     * При ошибке сохранения все изменения откатываются.
+     *
+     * @param user новая учётная запись
+     * @param role базовая роль
+     * @param profile профиль игрока
+     * @return сохранённая учётная запись с идентификатором
+     * @throws UserEmailAlreadyExists если адрес уже занят
+     * @throws UserNameAlreadyExist если логин уже занят
+     */
+    @Override
+    @Transactional
+    public UserModel savePlayer(UserModel user, UserRole role, PlayerProfile profile) {
+        return persist(user, role, profile);
+    }
+
+    private UserModel persist(UserModel user, UserRole role, PlayerProfile profile) {
         UserEntity entity = userPersistenceMapper.toEntity(user);
         try {
             // Проверяем ограничение сразу, даже если запись участвует во внешней транзакции.
             UserEntity saved = userRepository.saveAndFlush(entity);
             userRepository.insertAuthority(saved.getId(), role.name());
+            if (profile != null) {
+                var handedness = profile.getHandedness();
+                userRepository.insertPlayer(
+                        saved.getId(), profile.getHeightMeters(), profile.getWeightKilograms(),
+                        handedness == null ? null : handedness.name()
+                );
+            }
             return userPersistenceMapper.toModel(saved);
         } catch (DataIntegrityViolationException exception) {
-            if (exception.getCause() instanceof ConstraintViolationException violation
-                    && USERNAME_UNIQUE_CONSTRAINT.equals(violation.getConstraintName())) {
-                throw new UserNameAlreadyExist(exception);
+            if (exception.getCause() instanceof ConstraintViolationException violation) {
+                String constraint = violation.getConstraintName();
+                if (USERNAME_UNIQUE_CONSTRAINT.equals(constraint)) {
+                    throw new UserNameAlreadyExist(exception);
+                }
+                if (profile != null && "users_email_key".equals(constraint)) {
+                    throw new UserEmailAlreadyExists(exception);
+                }
             }
             throw exception;
         }

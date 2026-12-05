@@ -1,6 +1,8 @@
 package ru.goalissimo.backend.users.application.port.out;
 
+import ru.goalissimo.backend.users.application.exception.UserEmailAlreadyExists;
 import ru.goalissimo.backend.users.application.exception.UserNameAlreadyExist;
+import ru.goalissimo.backend.users.domain.model.PlayerProfile;
 import ru.goalissimo.backend.users.domain.model.UserModel;
 import ru.goalissimo.backend.users.domain.model.UserRole;
 
@@ -26,4 +28,16 @@ public interface UserRegisterOutPort {
      * @throws UserNameAlreadyExist если логин уже занят на момент сохранения
      */
     UserModel save(UserModel user, UserRole role);
+
+    /**
+     * Сохраняет учётную запись, роль и профиль игрока вместе.
+     *
+     * @param user новая учётная запись
+     * @param role базовая роль
+     * @param profile профиль игрока
+     * @return сохранённая учётная запись с идентификатором
+     * @throws UserEmailAlreadyExists если адрес уже занят
+     * @throws UserNameAlreadyExist если логин уже занят
+     */
+    UserModel savePlayer(UserModel user, UserRole role, PlayerProfile profile);
 }

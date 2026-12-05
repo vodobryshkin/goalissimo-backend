@@ -68,6 +68,25 @@ tasks.named("smartDocOpenApi") {
         val registration = paths["/api/v1/users/register"] as Map<*, *>
         val post = registration["post"] as Map<*, *>
         @Suppress("UNCHECKED_CAST")
+        val requestBody = post["requestBody"] as MutableMap<String, Any>
+        requestBody["required"] = true
+        val requestContent = requestBody["content"] as Map<*, *>
+        val requestMedia = requestContent["application/json"] as Map<*, *>
+        val requestRef = requestMedia["schema"] as Map<*, *>
+        val components = document["components"] as Map<*, *>
+        val schemas = components["schemas"] as Map<*, *>
+        val schemaName = (requestRef["\$ref"] as String).substringAfterLast('/')
+        @Suppress("UNCHECKED_CAST")
+        val requestSchema = schemas[schemaName] as MutableMap<String, Any>
+        val playerFields = listOf("requestedRole", "fullName", "email", "gender", "player")
+        requestSchema["oneOf"] = listOf(
+            mapOf("not" to mapOf("anyOf" to playerFields.map { mapOf("required" to listOf(it)) })),
+            mapOf(
+                "required" to playerFields,
+                "properties" to mapOf("requestedRole" to mapOf("const" to "PLAYER"))
+            )
+        )
+        @Suppress("UNCHECKED_CAST")
         val responses = post["responses"] as MutableMap<String, Any>
         val success = (responses.remove("200") ?: responses.getValue("201")) as Map<*, *>
         val successContent = success["content"] as Map<*, *>
@@ -83,7 +102,7 @@ tasks.named("smartDocOpenApi") {
                 "detail" to mapOf("type" to "string")
             )
         )
-        mapOf("400" to "Некорректный запрос", "409" to "Логин уже занят")
+        mapOf("400" to "Некорректный запрос", "409" to "Логин или e-mail уже занят")
             .forEach { (status, description) ->
                 responses[status] = mapOf(
                     "description" to description,
