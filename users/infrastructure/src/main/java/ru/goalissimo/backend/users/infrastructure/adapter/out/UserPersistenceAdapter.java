@@ -3,9 +3,11 @@ package ru.goalissimo.backend.users.infrastructure.adapter.out;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import ru.goalissimo.backend.users.application.exception.UserNameAlreadyExist;
 import ru.goalissimo.backend.users.application.port.out.UserRegisterOutPort;
 import ru.goalissimo.backend.users.domain.model.UserModel;
+import ru.goalissimo.backend.users.domain.model.UserRole;
 import ru.goalissimo.backend.users.infrastructure.persistence.entity.UserEntity;
 import ru.goalissimo.backend.users.infrastructure.persistence.mapper.UserPersistenceMapper;
 import ru.goalissimo.backend.users.infrastructure.persistence.repository.UserRepository;
@@ -44,19 +46,22 @@ public class UserPersistenceAdapter implements UserRegisterOutPort {
     }
 
     /**
-     * Сохраняет учётную запись и проверяет ограничения базы в том же вызове.
-     * При нарушении ограничения запись откатывается.
+     * Сохраняет учётную запись и назначенную роль в одной транзакции.
+     * При ошибке сохранения запись и назначение роли откатываются вместе.
      *
      * @param user новая учётная запись
+     * @param role назначенная сервером роль
      * @return сохранённая учётная запись с идентификатором
      * @throws UserNameAlreadyExist если нарушено ограничение уникальности логина
      */
     @Override
-    public UserModel save(UserModel user) {
+    @Transactional
+    public UserModel save(UserModel user, UserRole role) {
         UserEntity entity = userPersistenceMapper.toEntity(user);
         try {
             // Проверяем ограничение сразу, даже если запись участвует во внешней транзакции.
             UserEntity saved = userRepository.saveAndFlush(entity);
+            userRepository.insertAuthority(saved.getId(), role.name());
             return userPersistenceMapper.toModel(saved);
         } catch (DataIntegrityViolationException exception) {
             if (exception.getCause() instanceof ConstraintViolationException violation

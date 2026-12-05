@@ -6,6 +6,7 @@ import ru.goalissimo.backend.users.application.port.in.UserRegisterInPort;
 import ru.goalissimo.backend.users.application.port.out.PasswordHasherOutPort;
 import ru.goalissimo.backend.users.application.port.out.UserRegisterOutPort;
 import ru.goalissimo.backend.users.domain.model.UserModel;
+import ru.goalissimo.backend.users.domain.model.UserRole;
 
 /**
  * Сценарий регистрации пользователя с проверкой логина и хешированием пароля.
@@ -43,7 +44,9 @@ public class UserRegisterUseCase implements UserRegisterInPort {
         }
 
         String passwordHash = passwordHasherOutPort.hash(password);
-        UserModel saved = userRegisterOutPort.save(UserModel.register(username, passwordHash));
+        UserModel saved = userRegisterOutPort.save(
+                UserModel.register(username, passwordHash), UserRole.ROLE_USER
+        );
 
         return new UserRegisterResult(saved.getId(), saved.getUsername());
     }
