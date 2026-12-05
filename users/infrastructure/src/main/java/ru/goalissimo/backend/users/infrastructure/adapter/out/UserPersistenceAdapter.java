@@ -35,7 +35,9 @@ public class UserPersistenceAdapter implements UserRegisterOutPort {
         this.userPersistenceMapper = userPersistenceMapper;
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public boolean existsByUsername(String username) {
         return userRepository.existsByUsername(username);

@@ -29,12 +29,14 @@ public class UserRegisterUseCase implements UserRegisterInPort {
         this.passwordHasherOutPort = passwordHasherOutPort;
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public UserRegisterResult register(String username, String password) {
         UserModel.validateUsername(username);
         if (password == null || password.isBlank()) {
-            throw new IllegalArgumentException("Пароль обязателен");
+            throw new IllegalArgumentException("PASSWORD_REQUIRED");
         }
         if (userRegisterOutPort.existsByUsername(username)) {
             throw new UserNameAlreadyExist();

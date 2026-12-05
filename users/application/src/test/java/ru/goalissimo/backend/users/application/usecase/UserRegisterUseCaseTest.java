@@ -65,7 +65,7 @@ class UserRegisterUseCaseTest {
     void rejects_missing_username_before_accessing_ports(String username) {
         assertThatThrownBy(() -> useCase.register(username, PASSWORD))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Логин обязателен");
+                .hasMessage("USERNAME_REQUIRED");
 
         verifyNoInteractions(users, hasher);
     }
@@ -76,7 +76,7 @@ class UserRegisterUseCaseTest {
     void rejects_missing_password_before_accessing_ports(String password) {
         assertThatThrownBy(() -> useCase.register(USERNAME, password))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Пароль обязателен");
+                .hasMessage("PASSWORD_REQUIRED");
 
         verifyNoInteractions(users, hasher);
     }

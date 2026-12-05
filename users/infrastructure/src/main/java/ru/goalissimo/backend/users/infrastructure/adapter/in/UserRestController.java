@@ -2,13 +2,14 @@ package ru.goalissimo.backend.users.infrastructure.adapter.in;
 
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import ru.goalissimo.backend.users.application.dto.UserRegisterResult;
 import ru.goalissimo.backend.users.application.port.in.UserRegisterInPort;
 import ru.goalissimo.backend.users.infrastructure.dto.web.UserRegisterRequest;
+import ru.goalissimo.backend.users.infrastructure.dto.web.UserRegisterResponse;
 
 /**
  * HTTP-операции с учётными записями.
@@ -16,7 +17,9 @@ import ru.goalissimo.backend.users.infrastructure.dto.web.UserRegisterRequest;
 @RestController
 public class UserRestController {
 
-    /** Путь регистрации для контроллера и конфигурации доступа. */
+    /**
+     * Путь регистрации для контроллера и конфигурации доступа.
+     */
     public static final String REGISTER_PATH = "/api/v1/users/register";
 
     private final UserRegisterInPort inPort;
@@ -37,10 +40,9 @@ public class UserRestController {
      * @return 201 с идентификатором и логином, 400 при неверном запросе или 409 при занятом логине
      */
     @PostMapping(REGISTER_PATH)
-    public ResponseEntity<UserRegisterResult> register(
-            @Valid @RequestBody UserRegisterRequest request
-    ) {
+    @ResponseStatus(HttpStatus.CREATED)
+    public UserRegisterResponse register(@Valid @RequestBody UserRegisterRequest request) {
         UserRegisterResult result = inPort.register(request.getUsername(), request.getPassword());
-        return ResponseEntity.status(HttpStatus.CREATED).body(result);
+        return new UserRegisterResponse(result.getId(), result.getUsername());
     }
 }

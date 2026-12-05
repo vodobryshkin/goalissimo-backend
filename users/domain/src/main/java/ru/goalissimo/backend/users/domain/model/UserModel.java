@@ -9,38 +9,56 @@ import lombok.Getter;
 @EqualsAndHashCode
 public final class UserModel {
 
-    /** Максимальная длина логина учётной записи. */
+    /**
+     * Максимальная длина логина учётной записи.
+     */
     public static final int MAX_USERNAME_LENGTH = 255;
 
-    /** Идентификатор пользователя или null до первого сохранения. */
+    /**
+     * Идентификатор пользователя или null до первого сохранения.
+     */
     @Getter
     private final Long id;
 
-    /** Логин. */
+    /**
+     * Логин.
+     */
     @Getter
     private final String username;
 
-    /** Полное имя. */
+    /**
+     * Полное имя.
+     */
     @Getter
     private final String fullName;
 
-    /** Пол. */
+    /**
+     * Пол.
+     */
     @Getter
     private final Gender gender;
 
-    /** Хеш пароля. */
+    /**
+     * Хеш пароля.
+     */
     @Getter
     private final String passwordHash;
 
-    /** Адрес электронной почты. */
+    /**
+     * Адрес электронной почты.
+     */
     @Getter
     private final String email;
 
-    /** Описание профиля. */
+    /**
+     * Описание профиля.
+     */
     @Getter
     private final String aboutDescription;
 
-    /** Ссылка на аватар. */
+    /**
+     * Ссылка на аватар.
+     */
     @Getter
     private final String avatarLink;
 
@@ -69,7 +87,7 @@ public final class UserModel {
     ) {
         validateUsername(username);
         if (passwordHash == null || passwordHash.isBlank()) {
-            throw new IllegalArgumentException("Хеш пароля обязателен");
+            throw new IllegalArgumentException("PASSWORD_HASH_REQUIRED");
         }
         this.id = id;
         this.username = username;
@@ -101,14 +119,16 @@ public final class UserModel {
      */
     public static void validateUsername(String username) {
         if (username == null || username.isBlank()) {
-            throw new IllegalArgumentException("Логин обязателен");
+            throw new IllegalArgumentException("USERNAME_REQUIRED");
         }
         if (username.length() > MAX_USERNAME_LENGTH) {
-            throw new IllegalArgumentException("Логин должен содержать не более 255 символов");
+            throw new IllegalArgumentException("USERNAME_TOO_LONG");
         }
     }
 
-    /** Значения пола. */
+    /**
+     * Значения пола.
+     */
     public enum Gender {
         MALE,
         FEMALE
