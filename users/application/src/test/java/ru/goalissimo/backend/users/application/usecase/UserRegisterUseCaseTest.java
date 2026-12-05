@@ -15,6 +15,7 @@ import ru.goalissimo.backend.users.application.exception.UserNameAlreadyExist;
 import ru.goalissimo.backend.users.application.port.out.PasswordHasherOutPort;
 import ru.goalissimo.backend.users.application.port.out.UserRegisterOutPort;
 import ru.goalissimo.backend.users.domain.model.UserModel;
+import ru.goalissimo.backend.users.domain.model.UserRole;
 
 // Каждый сценарий проверяет результат и связанные с ним вызовы исходящих портов.
 @SuppressWarnings("PMD.UnitTestContainsTooManyAsserts")
@@ -33,7 +34,7 @@ class UserRegisterUseCaseTest {
         UserModel newUser = UserModel.register(USERNAME, hash);
         UserModel savedUser = new UserModel(12L, USERNAME, null, null, hash, null, null, null);
         when(hasher.hash(PASSWORD)).thenReturn(hash);
-        when(users.save(newUser)).thenReturn(savedUser);
+        when(users.save(newUser, UserRole.ROLE_USER)).thenReturn(savedUser);
 
         var result = useCase.register(USERNAME, PASSWORD);
 
@@ -43,7 +44,7 @@ class UserRegisterUseCaseTest {
         var order = inOrder(users, hasher);
         order.verify(users).existsByUsername(USERNAME);
         order.verify(hasher).hash(PASSWORD);
-        order.verify(users).save(newUser);
+        order.verify(users).save(newUser, UserRole.ROLE_USER);
     }
 
     @Test

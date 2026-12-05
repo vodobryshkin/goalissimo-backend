@@ -29,6 +29,7 @@ import ru.goalissimo.backend.users.application.exception.UserNameAlreadyExist;
 import ru.goalissimo.backend.users.application.port.out.UserRegisterOutPort;
 import ru.goalissimo.backend.users.domain.model.UserModel;
 import ru.goalissimo.backend.users.domain.model.UserModel.Gender;
+import ru.goalissimo.backend.users.domain.model.UserRole;
 
 /**
  * Тесты запуска приложения Goalissimo.
@@ -90,6 +91,24 @@ class GoalissimoApplicationTests {
     }
 
     @Test
+    void registration_assigns_only_the_server_selected_role() throws Exception {
+        String body = "{\"username\":\"striker\",\"password\":\"test-password\",\"role\":\"ADMIN\"}";
+        mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+
+        var roles = jdbc.sql(
+                    """
+                    select a.authority_title
+                    from authorities a join users u on u.user_id = a.user_id
+                    where u.username = 'striker'
+                    """)
+                .query(String.class)
+                .list();
+
+        assertThat(roles).containsExactly("ROLE_USER");
+    }
+
+    @Test
     void duplicate_registration_returns_conflict_and_keeps_original_account() throws Exception {
         String username = "goalkeeper";
         mvc.perform(registrationRequest(username, PASSWORD)).andExpect(status().isCreated());
@@ -108,10 +127,10 @@ class GoalissimoApplicationTests {
         String username = "defender";
         UserModel first = UserModel.register(username, "first-hash");
         UserModel second = UserModel.register(username, "second-hash");
-        users.save(first);
+        users.save(first, UserRole.ROLE_USER);
 
         // Имитируем сохранение второго запроса, который уже прошёл проверку доступности логина.
-        assertThatThrownBy(() -> users.save(second)).isInstanceOf(UserNameAlreadyExist.class);
+        assertThatThrownBy(() -> users.save(second, UserRole.ROLE_USER)).isInstanceOf(UserNameAlreadyExist.class);
     }
 
     @Test
@@ -119,9 +138,9 @@ class GoalissimoApplicationTests {
         String email = "playmaker@example.test";
         UserModel first = new UserModel(null, "playmaker", null, Gender.MALE, "first-hash", email, null, null);
         UserModel second = new UserModel(null, "winger", null, Gender.FEMALE, "second-hash", email, null, null);
-        users.save(first);
+        users.save(first, UserRole.ROLE_USER);
 
-        assertThatThrownBy(() -> users.save(second)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> users.save(second, UserRole.ROLE_USER)).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
