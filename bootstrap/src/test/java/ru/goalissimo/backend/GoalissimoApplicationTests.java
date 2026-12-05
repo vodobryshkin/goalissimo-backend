@@ -97,7 +97,8 @@ class GoalissimoApplicationTests {
 
         mvc.perform(registrationRequest(username, "other-password"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.status").value(409));
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.detail").value("USERNAME_ALREADY_EXISTS"));
 
         assertThat(passwordHash(username)).isEqualTo(originalHash);
     }
@@ -142,6 +143,17 @@ class GoalissimoApplicationTests {
                 .andReturn();
 
         assertThat(result.getResponse().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+    }
+
+    @Test
+    void malformed_registration_returns_error_code() throws Exception {
+        String response = mvc.perform(post(REGISTER_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{"))
+                .andExpect(status().isBadRequest())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(response).contains("INVALID_REGISTRATION_REQUEST");
     }
 
     @Test

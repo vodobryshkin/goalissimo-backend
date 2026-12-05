@@ -16,13 +16,17 @@ import ru.goalissimo.backend.users.domain.model.UserModel;
 @AllArgsConstructor
 public class UserRegisterRequest {
 
-    /** Логин пользователя. */
-    @NotBlank
-    @Size(max = UserModel.MAX_USERNAME_LENGTH)
+    /**
+     * Логин пользователя.
+     */
+    @NotBlank(message = "USERNAME_REQUIRED")
+    @Size(max = UserModel.MAX_USERNAME_LENGTH, message = "USERNAME_TOO_LONG")
     private String username;
 
-    /** Исходный пароль пользователя. */
-    @NotBlank
+    /**
+     * Исходный пароль пользователя.
+     */
+    @NotBlank(message = "PASSWORD_REQUIRED")
     @ToString.Exclude
     private String password;
 }

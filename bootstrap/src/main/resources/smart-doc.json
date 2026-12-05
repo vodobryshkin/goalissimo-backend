@@ -1,5 +1,6 @@
 {
-  "projectName": "Orders API",
+  "projectName": "Goalissimo API",
   "serverUrl": "http://localhost:8080",
+  "packageFilters": "ru.goalissimo.backend.users.infrastructure.adapter.in.*",
   "outPath": "./build/docs/openapi"
 }

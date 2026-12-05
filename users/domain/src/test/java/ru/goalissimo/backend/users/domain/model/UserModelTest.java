@@ -36,7 +36,7 @@ class UserModelTest {
     void rejects_missing_username(String username) {
         assertThatThrownBy(() -> UserModel.register(username, PASSWORD_HASH))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Логин обязателен");
+                .hasMessage("USERNAME_REQUIRED");
     }
 
     @ParameterizedTest
@@ -45,6 +45,6 @@ class UserModelTest {
     void rejects_missing_password_hash(String passwordHash) {
         assertThatThrownBy(() -> UserModel.register("captain", passwordHash))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Хеш пароля обязателен");
+                .hasMessage("PASSWORD_HASH_REQUIRED");
     }
 }
