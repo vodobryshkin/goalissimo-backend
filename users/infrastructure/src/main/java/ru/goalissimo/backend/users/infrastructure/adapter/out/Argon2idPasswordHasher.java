@@ -3,6 +3,9 @@ package ru.goalissimo.backend.users.infrastructure.adapter.out;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import ru.goalissimo.backend.users.application.port.out.PasswordHasherOutPort;
 
+/**
+ * Вычисляет хеши паролей Argon2id со случайной солью для каждого вызова.
+ */
 public class Argon2idPasswordHasher implements PasswordHasherOutPort {
 
     private static final int SALT_LENGTH_BYTES = 16;
@@ -19,6 +22,7 @@ public class Argon2idPasswordHasher implements PasswordHasherOutPort {
             ITERATIONS
     );
 
+    /** {@inheritDoc} */
     @Override
     public String hash(String rawPassword) {
         return encoder.encode(rawPassword);

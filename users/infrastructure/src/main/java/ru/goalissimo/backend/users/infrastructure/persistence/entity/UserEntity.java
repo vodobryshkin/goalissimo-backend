@@ -11,6 +11,9 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+/**
+ * Запись учётной записи и данных профиля в таблице пользователей.
+ */
 @Entity
 @Table(name = "users")
 @Getter
