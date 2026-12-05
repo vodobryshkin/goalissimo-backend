@@ -170,6 +170,63 @@ class GoalissimoApplicationTests {
     }
 
     @Test
+    void coach_registration_saves_profile_and_requested_team_without_activating_membership() throws Exception {
+        Long teamId = jdbc.sql("insert into teams (title) values ('Новая команда') returning team_id")
+                .query(Long.class).single();
+        mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(coachRequest("new-coach", teamId)))
+                .andExpect(status().isCreated());
+
+        var coach = jdbc.sql(
+                    """
+                    select c.coach_qualification_level, cast(c.coaches_since as text) as coaches_since,
+                           r.team_id, a.authority_title, tc.team_id as active_team_id
+                    from users u join coaches c on c.user_id = u.user_id
+                    join coach_team_requests r on r.coach_id = c.coach_id
+                    join authorities a on a.user_id = u.user_id
+                    left join teams_coaches tc on tc.coach_id = c.coach_id
+                    where u.username = 'new-coach'
+                    """)
+                .query().singleRow();
+
+        assertThat(coach).containsEntry("coach_qualification_level", "UEFA_C")
+                .containsEntry("coaches_since", "2020-02-01")
+                .containsEntry("team_id", teamId)
+                .containsEntry("authority_title", "ROLE_USER")
+                .containsEntry("active_team_id", null);
+    }
+
+    @Test
+    void coach_registration_returns_not_found_for_unknown_team_and_rolls_back_account() throws Exception {
+        String body = coachRequest("unknown-team-coach", Long.MAX_VALUE);
+        mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("TEAM_NOT_FOUND"));
+
+        Integer accounts = jdbc.sql("select count(*) from users where username = 'unknown-team-coach'")
+                .query(Integer.class).single();
+        assertThat(accounts).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        ",\"coach\":{\"qualificationLevel\":\"UEFA_C\"}",
+        ",\"coach\":{\"qualificationLevel\":\"UEFA_C\",\"teamId\":0}",
+        ",\"coach\":{\"teamId\":1}",
+        ",\"coach\":{\"teamId\":1,\"qualificationLevel\":\"UEFA_C\"},\"player\":{}"
+    })
+    void coach_registration_rejects_invalid_or_mixed_profile(String profile) throws Exception {
+        String body =
+                """
+                {"username":"invalid-coach","password":"test-password","fullName":"Тренер",
+                 "email":"invalid-coach@example.test","gender":"MALE","requestedRole":"COACH"%s}
+                """.formatted(profile);
+        var response = mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andReturn().getResponse();
+
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+    }
+
+    @Test
     void duplicate_registration_returns_conflict_and_keeps_original_account() throws Exception {
         String username = "goalkeeper";
         mvc.perform(registrationRequest(username, PASSWORD)).andExpect(status().isCreated());
@@ -242,6 +299,17 @@ class GoalissimoApplicationTests {
         var result = mvc.perform(registrationRequest(username, PASSWORD)).andReturn();
 
         assertThat(result.getResponse().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+    }
+
+    private String coachRequest(String username, Long teamId) {
+        return
+                """
+                {
+                  "username":"%s", "password":"test-password", "fullName":"Новый Тренер",
+                  "email":"%s@example.test", "gender":"MALE", "requestedRole":"COACH",
+                  "coach":{"teamId":%d,"qualificationLevel":"UEFA_C","coachesSince":"2020-02-01"}
+                }
+                """.formatted(username, username, teamId);
     }
 
     private MockHttpServletRequestBuilder registrationRequest(String username, String password) {
