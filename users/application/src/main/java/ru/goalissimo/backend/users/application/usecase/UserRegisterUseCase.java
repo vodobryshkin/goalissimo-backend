@@ -1,5 +1,6 @@
 package ru.goalissimo.backend.users.application.usecase;
 
+import ru.goalissimo.backend.users.application.dto.PlayerRegistrationCommand;
 import ru.goalissimo.backend.users.application.dto.UserRegisterResult;
 import ru.goalissimo.backend.users.application.exception.UserNameAlreadyExist;
 import ru.goalissimo.backend.users.application.port.in.UserRegisterInPort;
@@ -35,6 +36,30 @@ public class UserRegisterUseCase implements UserRegisterInPort {
      */
     @Override
     public UserRegisterResult register(String username, String password) {
+        String hash = hashNewUsersPassword(username, password);
+        UserModel saved = userRegisterOutPort.save(
+                UserModel.register(username, hash), UserRole.ROLE_USER
+        );
+        return new UserRegisterResult(saved.getId(), saved.getUsername());
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public UserRegisterResult registerPlayer(PlayerRegistrationCommand command) {
+        String hash = hashNewUsersPassword(command.getUsername(), command.getPassword());
+        UserModel user = new UserModel(
+                null, command.getUsername(), command.getFullName(), command.getGender(),
+                hash, command.getEmail(), null, null
+        );
+        UserModel saved = userRegisterOutPort.savePlayer(
+                user, UserRole.ROLE_USER, command.getProfile()
+        );
+        return new UserRegisterResult(saved.getId(), saved.getUsername());
+    }
+
+    private String hashNewUsersPassword(String username, String password) {
         UserModel.validateUsername(username);
         if (password == null || password.isBlank()) {
             throw new IllegalArgumentException("PASSWORD_REQUIRED");
@@ -43,11 +68,6 @@ public class UserRegisterUseCase implements UserRegisterInPort {
             throw new UserNameAlreadyExist();
         }
 
-        String passwordHash = passwordHasherOutPort.hash(password);
-        UserModel saved = userRegisterOutPort.save(
-                UserModel.register(username, passwordHash), UserRole.ROLE_USER
-        );
-
-        return new UserRegisterResult(saved.getId(), saved.getUsername());
+        return passwordHasherOutPort.hash(password);
     }
 }

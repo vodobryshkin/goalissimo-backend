@@ -6,6 +6,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import ru.goalissimo.backend.users.application.exception.UserEmailAlreadyExists;
 import ru.goalissimo.backend.users.application.exception.UserNameAlreadyExist;
 import ru.goalissimo.backend.users.infrastructure.adapter.in.UserRestController;
 
@@ -16,13 +17,13 @@ import ru.goalissimo.backend.users.infrastructure.adapter.in.UserRestController;
 public class UserExceptionHandler {
 
     /**
-     * Возвращает описание конфликта при регистрации с занятым логином.
+     * Возвращает описание конфликта при регистрации с занятым логином или адресом.
      *
      * @param exception ошибка регистрации
      * @return ответ 409 с причиной конфликта
      */
-    @ExceptionHandler(UserNameAlreadyExist.class)
-    public ProblemDetail handleUsernameAlreadyExists(UserNameAlreadyExist exception) {
+    @ExceptionHandler({UserNameAlreadyExist.class, UserEmailAlreadyExists.class})
+    public ProblemDetail handleRegistrationConflict(RuntimeException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
     }
 
