@@ -2,6 +2,8 @@ package ru.goalissimo.backend.tournaments.domain.model;
 
 import java.time.LocalDate;
 import lombok.Getter;
+import ru.goalissimo.backend.tournaments.domain.exception.TournamentAlreadyStartedException;
+import ru.goalissimo.backend.tournaments.domain.exception.TournamentOrganizerMismatchException;
 
 /**
  * Футбольный турнир с параметрами проведения и организатором.
@@ -76,6 +78,23 @@ public final class Tournament {
      */
     public boolean hasStartedBy(LocalDate date) {
         return startDate != null && !startDate.isAfter(date);
+    }
+
+    /**
+     * Проверяет право организатора изменить состав участников до начала турнира.
+     *
+     * @param organizerId идентификатор профиля организатора, меняющего состав
+     * @param date дата изменения состава
+     * @throws TournamentOrganizerMismatchException если профиль не связан с турниром
+     * @throws TournamentAlreadyStartedException если дата начала наступила
+     */
+    public void checkParticipantChangeAllowed(long organizerId, LocalDate date) {
+        if (this.organizerId != organizerId) {
+            throw new TournamentOrganizerMismatchException();
+        }
+        if (hasStartedBy(date)) {
+            throw new TournamentAlreadyStartedException();
+        }
     }
 
     private static void validateGroupCount(TournamentFormat format, Integer groupCount) {

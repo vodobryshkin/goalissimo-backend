@@ -11,6 +11,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import ru.goalissimo.backend.tournaments.domain.exception.TournamentAlreadyStartedException;
+import ru.goalissimo.backend.tournaments.domain.exception.TournamentOrganizerMismatchException;
 
 class TournamentTest {
 
@@ -112,8 +114,7 @@ class TournamentTest {
 
     @Test
     void considers_a_tournament_without_a_start_date_not_started() {
-        var tournament = new Tournament(ORGANIZER_ID, TITLE, null, PLAYERS_PER_TEAM,
-                PLANNED_TEAM_COUNT, TournamentFormat.CUP, null, null);
+        var tournament = cup(null);
 
         boolean started = tournament.hasStartedBy(START_DATE);
 
@@ -123,11 +124,50 @@ class TournamentTest {
     @ParameterizedTest
     @CsvSource({"2027-04-09, false", "2027-04-10, true", "2027-04-11, true"})
     void checks_whether_a_tournament_has_started_on_a_date(LocalDate date, boolean expected) {
-        var tournament = new Tournament(ORGANIZER_ID, TITLE, null, PLAYERS_PER_TEAM,
-                PLANNED_TEAM_COUNT, TournamentFormat.CUP, null, START_DATE);
+        var tournament = cup(START_DATE);
 
         boolean started = tournament.hasStartedBy(date);
 
         assertThat(started).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "2027-04-11")
+    void allows_the_tournament_organizer_to_change_participants_before_the_start(LocalDate startDate) {
+        var tournament = cup(startDate);
+
+        var failure = catchThrowable(() -> tournament.checkParticipantChangeAllowed(ORGANIZER_ID, START_DATE));
+
+        assertThat(failure).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2027-04-10", "2027-04-11"})
+    void prevents_changing_participants_on_or_after_the_start_date(LocalDate date) {
+        var tournament = cup(START_DATE);
+
+        var failure = catchThrowable(() -> tournament.checkParticipantChangeAllowed(ORGANIZER_ID, date));
+
+        assertThat(failure).isExactlyInstanceOf(TournamentAlreadyStartedException.class)
+                .hasMessage("TOURNAMENT_ALREADY_STARTED");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "2027-04-09")
+    void prevents_another_organizer_from_changing_participants_regardless_of_the_start_date(LocalDate startDate) {
+        var tournament = cup(startDate);
+        long anotherOrganizer = ORGANIZER_ID + 1;
+
+        var failure = catchThrowable(() -> tournament.checkParticipantChangeAllowed(anotherOrganizer, START_DATE));
+
+        assertThat(failure).isExactlyInstanceOf(TournamentOrganizerMismatchException.class)
+                .hasMessage("TOURNAMENT_ORGANIZER_MISMATCH");
+    }
+
+    private static Tournament cup(LocalDate startDate) {
+        return new Tournament(ORGANIZER_ID, TITLE, null, PLAYERS_PER_TEAM,
+                PLANNED_TEAM_COUNT, TournamentFormat.CUP, null, startDate);
     }
 }
