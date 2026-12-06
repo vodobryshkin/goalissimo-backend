@@ -49,12 +49,12 @@ public class JwtAccessTokenIssuer {
      * Создаёт компонент выпуска токенов доступа.
      *
      * @param encoder компонент подписи JWT
-     * @param ttlSeconds время действия токена в секундах
+     * @param ttlSeconds время действия токена в секундах, по умолчанию 300 секунд
      * @throws IllegalArgumentException если срок действия неположительный
      */
     public JwtAccessTokenIssuer(
             JwtEncoder encoder,
-            @Value("${goalissimo.security.jwt.access-token-ttl-seconds:900}") long ttlSeconds
+            @Value("${goalissimo.security.jwt.access-token-ttl-seconds:300}") long ttlSeconds
     ) {
         if (ttlSeconds <= 0) {
             throw new IllegalArgumentException("INVALID_ACCESS_TOKEN_TTL");

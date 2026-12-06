@@ -143,7 +143,7 @@ tasks.named("smartDocOpenApi") {
         val loginSuccess = loginResponses.getValue("200") as MutableMap<String, Any>
         useJsonContent(loginSuccess)
         loginSuccess["headers"] = mapOf("Authorization" to mapOf(
-            "description" to "Bearer-токен доступа",
+            "description" to "Bearer-токен доступа с ролями пользователя, действует 5 минут по умолчанию",
             "schema" to mapOf("type" to "string")
         ))
         loginResponses["400"] = problemResponse("Некорректный запрос")
