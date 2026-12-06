@@ -342,6 +342,52 @@ tasks.named("smartDocOpenApi") {
             "Требуется ROLE_ORGANIZER. При отсутствии профиля ответ содержит код ORGANIZER_PROFILE_NOT_FOUND"
         )
 
+        val teamsPath = "/api/v1/tournaments/{tournamentId}/teams"
+        fun teamsOperation(path: String, method: String, description: String): Map<*, *> {
+            @Suppress("UNCHECKED_CAST")
+            val operation = (paths[path] as Map<*, *>)[method] as MutableMap<String, Any>
+            operation["security"] = listOf(mapOf("bearerAuth" to emptyList<String>()))
+            operation.remove("requestBody")
+            @Suppress("UNCHECKED_CAST")
+            val parameters = operation["parameters"] as List<MutableMap<String, Any>>
+            parameters.forEach { parameter ->
+                parameter["schema"] = idSchema + ("minimum" to 1)
+                parameter["example"] = 1
+            }
+
+            @Suppress("UNCHECKED_CAST")
+            val responses = operation["responses"] as MutableMap<String, Any>
+            @Suppress("UNCHECKED_CAST")
+            val success = responses.getValue("200") as MutableMap<String, Any>
+            useJsonContent(success)
+            success["description"] = description
+            media(success).remove("examples")
+            responses["400"] = problemResponse("Некорректный идентификатор в пути")
+            responses["401"] = tournamentResponses.getValue("401")
+            responses["403"] = problemResponse("Требуется ROLE_ORGANIZER и профиль организатора турнира")
+            if (method == "put") {
+                responses["404"] = problemResponse("Турнир или команда отсутствуют")
+                responses["409"] = problemResponse("Дата начала турнира наступила")
+            } else {
+                responses["404"] = problemResponse("Турнир отсутствует")
+            }
+            return media(success)["schema"] as Map<*, *>
+        }
+
+        val selectionSchema = teamsOperation(teamsPath, "get", "Состав турнира и доступные команды")
+        val rosterSchema = teamsOperation("$teamsPath/{teamId}", "put", "Текущий состав турнира")
+        val teamSchema = rosterSchema["items"] as Map<*, *>
+        model(teamSchema)["id"] = idSchema
+        definition(teamSchema)["required"] = listOf("id", "title")
+        val selectionFields = listOf("participants", "availableTeams")
+        definition(selectionSchema)["required"] = selectionFields
+        val selectionProperties = model(selectionSchema)
+        selectionFields.forEach { name ->
+            @Suppress("UNCHECKED_CAST")
+            val field = selectionProperties[name] as MutableMap<String, Any>
+            field["items"] = teamSchema
+        }
+
         @Suppress("UNCHECKED_CAST")
         val securityComponents = components as MutableMap<String, Any>
         securityComponents["securitySchemes"] = mapOf("bearerAuth" to mapOf(
