@@ -1,21 +1,45 @@
 package ru.goalissimo.backend;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import ru.goalissimo.backend.users.application.exception.UserNameAlreadyExist;
+import ru.goalissimo.backend.users.application.port.out.UserRegisterOutPort;
+import ru.goalissimo.backend.users.domain.model.UserModel;
+import ru.goalissimo.backend.users.domain.model.UserModel.Gender;
 
 /**
  * Тесты запуска приложения Goalissimo.
  */
 @Testcontainers
 @SpringBootTest(useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
+@AutoConfigureMockMvc
 class GoalissimoApplicationTests {
+
+    private static final String REGISTER_URL = "/api/v1/users/register";
+    private static final String PASSWORD = "test-password";
 
     /**
      * Отдельная база данных для тестов.
@@ -23,6 +47,17 @@ class GoalissimoApplicationTests {
     @Container
     @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+
+    private final MockMvc mvc;
+    private final JdbcClient jdbc;
+    private final UserRegisterOutPort users;
+
+    @Autowired
+    GoalissimoApplicationTests(MockMvc mvc, JdbcClient jdbc, UserRegisterOutPort users) {
+        this.mvc = mvc;
+        this.jdbc = jdbc;
+        this.users = users;
+    }
 
     /**
      * Проверяет успешную загрузку контекста приложения.
@@ -34,5 +69,98 @@ class GoalissimoApplicationTests {
         assertThat(context.isActive())
                 .as("После запуска приложения Spring-контекст должен быть активен")
                 .isTrue();
+    }
+
+    @Test
+    @SuppressWarnings("PMD.UnitTestContainsTooManyAsserts")
+    void registration_returns_identity_and_persists_argon2id_hash() throws Exception {
+        String username = "captain";
+
+        mvc.perform(registrationRequest(username, PASSWORD))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").isNumber())
+                .andExpect(jsonPath("$.username").value(username))
+                .andExpect(jsonPath("$.password").doesNotExist())
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
+
+        String hash = passwordHash(username);
+        assertThat(hash).startsWith("$argon2id$").isNotEqualTo(PASSWORD);
+        assertThat(Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8().matches(PASSWORD, hash))
+                .isTrue();
+    }
+
+    @Test
+    void duplicate_registration_returns_conflict_and_keeps_original_account() throws Exception {
+        String username = "goalkeeper";
+        mvc.perform(registrationRequest(username, PASSWORD)).andExpect(status().isCreated());
+        String originalHash = passwordHash(username);
+
+        mvc.perform(registrationRequest(username, "other-password"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
+
+        assertThat(passwordHash(username)).isEqualTo(originalHash);
+    }
+
+    @Test
+    void duplicate_insert_reports_username_conflict_after_another_registration_saves() {
+        String username = "defender";
+        UserModel first = UserModel.register(username, "first-hash");
+        UserModel second = UserModel.register(username, "second-hash");
+        users.save(first);
+
+        // Имитируем сохранение второго запроса, который уже прошёл проверку доступности логина.
+        assertThatThrownBy(() -> users.save(second)).isInstanceOf(UserNameAlreadyExist.class);
+    }
+
+    @Test
+    void duplicate_email_keeps_its_original_database_error() {
+        String email = "playmaker@example.test";
+        UserModel first = new UserModel(null, "playmaker", null, Gender.MALE, "first-hash", email, null, null);
+        UserModel second = new UserModel(null, "winger", null, Gender.FEMALE, "second-hash", email, null, null);
+        users.save(first);
+
+        assertThatThrownBy(() -> users.save(second)).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void other_http_methods_still_require_authentication() throws Exception {
+        var result = mvc.perform(get(REGISTER_URL).accept(MediaType.APPLICATION_JSON)).andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"password\":\"test-password\"}",
+        "{\"username\":\"invalid-registration\"}",
+        "{\"username\":\"  \",\"password\":\"test-password\"}",
+        "{\"username\":\"invalid-registration\",\"password\":\"  \"}"
+    })
+    void incomplete_registration_returns_bad_request(String body) throws Exception {
+        var result = mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+    }
+
+    @Test
+    void username_longer_than_the_storage_limit_returns_bad_request() throws Exception {
+        String username = "a".repeat(256);
+        var result = mvc.perform(registrationRequest(username, PASSWORD)).andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+    }
+
+    private MockHttpServletRequestBuilder registrationRequest(String username, String password) {
+        String body = "{\"username\":\"%s\",\"password\":\"%s\"}".formatted(username, password);
+        return post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private String passwordHash(String username) {
+        return jdbc.sql("select password_hash from users where username = :username")
+                .param("username", username)
+                .query(String.class)
+                .single();
     }
 }
