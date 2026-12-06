@@ -4,12 +4,16 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import ru.goalissimo.backend.users.application.port.in.UserLoginInPort;
 import ru.goalissimo.backend.users.application.port.in.UserRegisterInPort;
+import ru.goalissimo.backend.users.application.port.in.UserSessionInPort;
 import ru.goalissimo.backend.users.application.port.out.LoadLoginAccountOutPort;
+import ru.goalissimo.backend.users.application.port.out.LoadSessionUserOutPort;
 import ru.goalissimo.backend.users.application.port.out.PasswordHasherOutPort;
 import ru.goalissimo.backend.users.application.port.out.PasswordVerifierOutPort;
 import ru.goalissimo.backend.users.application.port.out.UserRegisterOutPort;
+import ru.goalissimo.backend.users.application.port.out.UserSessionOutPort;
 import ru.goalissimo.backend.users.application.usecase.UserLoginUseCase;
 import ru.goalissimo.backend.users.application.usecase.UserRegisterUseCase;
+import ru.goalissimo.backend.users.application.usecase.UserSessionUseCase;
 import ru.goalissimo.backend.users.infrastructure.adapter.out.Argon2idPasswordHasher;
 
 /**
@@ -56,5 +60,19 @@ public class UserConfiguration {
             PasswordVerifierOutPort passwordVerifier
     ) {
         return new UserLoginUseCase(accounts, passwordVerifier);
+    }
+
+    /**
+     * Создаёт входной порт обновления и завершения сеансов.
+     *
+     * @param sessions хранилище сеансов
+     * @param users источник актуальных ролей
+     * @return сценарий управления сеансами
+     */
+    @Bean
+    public UserSessionInPort userSessionInPort(
+            UserSessionOutPort sessions, LoadSessionUserOutPort users
+    ) {
+        return new UserSessionUseCase(sessions, users);
     }
 }
