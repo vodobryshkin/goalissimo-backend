@@ -9,6 +9,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import ru.goalissimo.backend.tournaments.application.exception.OrganizerProfileNotFoundException;
 import ru.goalissimo.backend.tournaments.application.exception.TournamentNotFoundException;
 import ru.goalissimo.backend.tournaments.application.exception.TournamentTeamNotFoundException;
+import ru.goalissimo.backend.tournaments.application.exception.TournamentTeamNotParticipatingException;
 import ru.goalissimo.backend.tournaments.domain.exception.TournamentAlreadyStartedException;
 import ru.goalissimo.backend.tournaments.domain.exception.TournamentOrganizerMismatchException;
 import ru.goalissimo.backend.tournaments.infrastructure.adapter.in.TournamentTeamsController;
@@ -46,12 +47,15 @@ public class TournamentTeamsExceptionHandler {
     }
 
     /**
-     * Возвращает 404 при отсутствии турнира или команды.
+     * Возвращает 404 при отсутствии турнира, команды или её участия в турнире.
      *
      * @param exception ошибка поиска
      * @return ответ с кодом причины отказа
      */
-    @ExceptionHandler({TournamentNotFoundException.class, TournamentTeamNotFoundException.class})
+    @ExceptionHandler({
+        TournamentNotFoundException.class, TournamentTeamNotFoundException.class,
+        TournamentTeamNotParticipatingException.class
+    })
     public ProblemDetail notFound(RuntimeException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
     }

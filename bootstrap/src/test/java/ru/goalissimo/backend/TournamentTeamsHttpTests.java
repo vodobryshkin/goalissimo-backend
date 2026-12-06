@@ -135,8 +135,7 @@ class TournamentTeamsHttpTests {
         long existing = team("Участник");
         long candidate = team("Кандидат");
         String authorization = bearer(userId, UserRole.ROLE_ORGANIZER);
-        jdbc.sql("INSERT INTO teams_tournaments (tournament_id, team_id) VALUES (:tournamentId, :teamId)")
-                .param(TOURNAMENT_ID, tournamentId).param(TEAM_ID, existing).update();
+        enroll(tournamentId, existing);
 
         // Act
         var addition = mvc.perform(add(tournamentId, candidate, authorization));
@@ -199,6 +198,90 @@ class TournamentTeamsHttpTests {
         Assertions.assertThat(memberships(tournamentId, MISSING_ID)).isZero();
     }
 
+    @Test
+    void removes_a_team_and_returns_the_updated_roster_even_when_empty() throws Exception {
+        // Arrange
+        long userId = organizer("teams-delete-roster");
+        long tournamentId = tournament(userId, null);
+        long removed = team("Исключаемая команда");
+        long retained = team("Оставшаяся команда");
+        enroll(tournamentId, removed);
+        enroll(tournamentId, retained);
+        String authorization = bearer(userId, UserRole.ROLE_ORGANIZER);
+
+        // Act
+        var beforeDeletion = mvc.perform(selection(tournamentId, authorization));
+        var updated = mvc.perform(remove(tournamentId, removed, authorization));
+        var empty = mvc.perform(remove(tournamentId, retained, authorization));
+
+        // Assert
+        beforeDeletion.andExpect(status().isOk()).andExpect(jsonPath("$.participants[0].id").value(removed));
+        updated.andExpect(status().isOk()).andExpect(jsonPath(FIRST_TEAM_ID).value(retained))
+                .andExpect(jsonPath("$[0].title").value("Оставшаяся команда"));
+        empty.andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        Assertions.assertThat(memberships(tournamentId, removed)).isZero();
+    }
+
+    @Test
+    void denies_removal_without_the_organizer_role_or_ownership() throws Exception {
+        // Arrange
+        long owner = organizer("teams-delete-owner");
+        long foreignOrganizer = organizer("teams-delete-foreign");
+        long noProfile = user("teams-delete-no-profile");
+        long tournamentId = tournament(owner, null);
+        long teamId = team("Команда для проверки доступа");
+        enroll(tournamentId, teamId);
+
+        // Act
+        var anonymous = mvc.perform(MockMvcRequestBuilders.delete(TEAM_PATH, tournamentId, teamId));
+        var noRole = mvc.perform(remove(tournamentId, teamId, bearer(owner, UserRole.ROLE_USER)));
+        final var foreign = mvc.perform(remove(tournamentId, teamId, bearer(foreignOrganizer, UserRole.ROLE_ORGANIZER)));
+        final var missingProfile = mvc.perform(remove(tournamentId, teamId, bearer(noProfile, UserRole.ROLE_ORGANIZER)));
+
+        // Assert
+        anonymous.andExpect(status().isUnauthorized());
+        noRole.andExpect(status().isForbidden());
+        foreign.andExpect(status().isForbidden())
+                .andExpect(jsonPath(ERROR_DETAIL).value("TOURNAMENT_ORGANIZER_MISMATCH"));
+        missingProfile.andExpect(status().isForbidden())
+                .andExpect(jsonPath(ERROR_DETAIL).value("ORGANIZER_PROFILE_NOT_FOUND"));
+        Assertions.assertThat(memberships(tournamentId, teamId)).isOne();
+    }
+
+    @Test
+    void rejects_removal_from_a_tournament_that_has_started() throws Exception {
+        long userId = organizer("teams-delete-started");
+        long tournamentId = tournament(userId, PAST_START);
+        long teamId = team("Участник начавшегося турнира");
+        enroll(tournamentId, teamId);
+
+        var result = mvc.perform(remove(tournamentId, teamId, bearer(userId, UserRole.ROLE_ORGANIZER)));
+
+        result.andExpect(status().isConflict())
+                .andExpect(jsonPath(ERROR_DETAIL).value("TOURNAMENT_ALREADY_STARTED"));
+        Assertions.assertThat(memberships(tournamentId, teamId)).isOne();
+    }
+
+    @Test
+    void reports_missing_tournaments_and_memberships_and_invalid_removal_parameters() throws Exception {
+        long userId = organizer("teams-delete-missing");
+        long tournamentId = tournament(userId, null);
+        long teamId = team("Команда вне состава");
+        String authorization = bearer(userId, UserRole.ROLE_ORGANIZER);
+
+        var missingTournament = mvc.perform(remove(MISSING_ID, teamId, authorization));
+        var missingMembership = mvc.perform(remove(tournamentId, teamId, authorization));
+        var invalid = mvc.perform(remove(tournamentId, 0, authorization));
+
+        missingTournament.andExpect(status().isNotFound())
+                .andExpect(jsonPath(ERROR_DETAIL).value("TOURNAMENT_NOT_FOUND"));
+        missingMembership.andExpect(status().isNotFound())
+                .andExpect(jsonPath(ERROR_DETAIL).value("TEAM_NOT_IN_TOURNAMENT"));
+        invalid.andExpect(status().isBadRequest())
+                .andExpect(jsonPath(ERROR_DETAIL).value("INVALID_TOURNAMENT_TEAMS_REQUEST"));
+        Assertions.assertThat(memberships(tournamentId, teamId)).isZero();
+    }
+
     // Проверяем причину отказа и фактический откат вставки в PostgreSQL.
     @SuppressWarnings("PMD.UnitTestContainsTooManyAsserts")
     @Test
@@ -216,10 +299,14 @@ class TournamentTeamsHttpTests {
     }
 
     private long organizer(String username) {
-        long userId = jdbc.sql("INSERT INTO users (username, password_hash) VALUES (:name, 'unused') RETURNING user_id")
-                .param("name", username).query(Long.class).single();
+        long userId = user(username);
         jdbc.sql("INSERT INTO organizers (user_id) VALUES (:id)").param("id", userId).update();
         return userId;
+    }
+
+    private long user(String username) {
+        return jdbc.sql("INSERT INTO users (username, password_hash) VALUES (:name, 'unused') RETURNING user_id")
+                .param("name", username).query(Long.class).single();
     }
 
     private long tournament(long userId, LocalDate start) {
@@ -237,6 +324,11 @@ class TournamentTeamsHttpTests {
                 .param("title", title).query(Long.class).single();
     }
 
+    private void enroll(long tournamentId, long teamId) {
+        jdbc.sql("INSERT INTO teams_tournaments (tournament_id, team_id) VALUES (:tournamentId, :teamId)")
+                .param(TOURNAMENT_ID, tournamentId).param(TEAM_ID, teamId).update();
+    }
+
     private long memberships(long tournamentId, long teamId) {
         return jdbc.sql("SELECT count(*) FROM teams_tournaments WHERE tournament_id = :tournamentId AND team_id = :teamId")
                 .param(TOURNAMENT_ID, tournamentId).param(TEAM_ID, teamId).query(Long.class).single();
@@ -248,6 +340,11 @@ class TournamentTeamsHttpTests {
 
     private MockHttpServletRequestBuilder add(long tournamentId, long teamId, String authorization) {
         return MockMvcRequestBuilders.put(TEAM_PATH, tournamentId, teamId)
+                .header(HttpHeaders.AUTHORIZATION, authorization);
+    }
+
+    private MockHttpServletRequestBuilder remove(long tournamentId, long teamId, String authorization) {
+        return MockMvcRequestBuilders.delete(TEAM_PATH, tournamentId, teamId)
                 .header(HttpHeaders.AUTHORIZATION, authorization);
     }
 

@@ -343,7 +343,7 @@ tasks.named("smartDocOpenApi") {
         )
 
         val teamsPath = "/api/v1/tournaments/{tournamentId}/teams"
-        fun teamsOperation(path: String, method: String, description: String): Map<*, *> {
+        fun teamsOperation(path: String, method: String, description: String): MutableMap<String, Any> {
             @Suppress("UNCHECKED_CAST")
             val operation = (paths[path] as Map<*, *>)[method] as MutableMap<String, Any>
             operation["security"] = listOf(mapOf("bearerAuth" to emptyList<String>()))
@@ -365,20 +365,25 @@ tasks.named("smartDocOpenApi") {
             responses["400"] = problemResponse("Некорректный идентификатор в пути")
             responses["401"] = tournamentResponses.getValue("401")
             responses["403"] = problemResponse("Требуется ROLE_ORGANIZER и профиль организатора турнира")
-            if (method == "put") {
-                responses["404"] = problemResponse("Турнир или команда отсутствуют")
+            responses["404"] = problemResponse(when (method) {
+                "put" -> "Турнир или команда отсутствуют"
+                "delete" -> "Турнир отсутствует или команда не входит в его состав"
+                else -> "Турнир отсутствует"
+            })
+            if (method != "get") {
                 responses["409"] = problemResponse("Дата начала турнира наступила")
-            } else {
-                responses["404"] = problemResponse("Турнир отсутствует")
             }
-            return media(success)["schema"] as Map<*, *>
+            @Suppress("UNCHECKED_CAST")
+            return media(success)["schema"] as MutableMap<String, Any>
         }
 
         val selectionSchema = teamsOperation(teamsPath, "get", "Состав турнира и доступные команды")
         val rosterSchema = teamsOperation("$teamsPath/{teamId}", "put", "Текущий состав турнира")
+        val removalSchema = teamsOperation("$teamsPath/{teamId}", "delete", "Обновлённый состав турнира")
         val teamSchema = rosterSchema["items"] as Map<*, *>
         model(teamSchema)["id"] = idSchema
         definition(teamSchema)["required"] = listOf("id", "title")
+        removalSchema["items"] = teamSchema
         val selectionFields = listOf("participants", "availableTeams")
         definition(selectionSchema)["required"] = selectionFields
         val selectionProperties = model(selectionSchema)
