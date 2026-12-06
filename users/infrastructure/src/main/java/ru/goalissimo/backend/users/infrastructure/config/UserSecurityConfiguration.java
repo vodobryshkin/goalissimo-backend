@@ -11,6 +11,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import ru.goalissimo.backend.users.domain.model.UserRole;
+import ru.goalissimo.backend.users.infrastructure.adapter.in.RoleApplicationController;
 import ru.goalissimo.backend.users.infrastructure.adapter.in.UserLoginController;
 import ru.goalissimo.backend.users.infrastructure.adapter.in.UserRestController;
 import ru.goalissimo.backend.users.infrastructure.adapter.out.JwtAccessTokenIssuer;
@@ -49,6 +50,10 @@ public class UserSecurityConfiguration {
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, UserLoginController.ME_PATH)
                         .hasAuthority(UserRole.ROLE_USER.name())
+                        .requestMatchers(HttpMethod.GET, RoleApplicationController.PENDING_PATH)
+                        .hasAuthority(UserRole.ROLE_ORGANIZER.name())
+                        .requestMatchers(HttpMethod.POST, RoleApplicationController.DECISION_PATH)
+                        .hasAuthority(UserRole.ROLE_ORGANIZER.name())
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(resource -> resource
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(authentication)))

@@ -192,6 +192,82 @@ tasks.named("smartDocOpenApi") {
         meResponses["401"] = mapOf("description" to "Требуется действительный JWT")
         meResponses["403"] = mapOf("description" to "Требуется базовая роль")
         me["security"] = listOf(mapOf("bearerAuth" to emptyList<String>()))
+
+        val roleApplications = "/api/v1/users/role-applications"
+        val roleApplicationErrors = mapOf(
+            "400" to "Некорректный запрос",
+            "403" to "Недостаточно прав для рассмотрения заявки",
+            "404" to "Заявка, учётная запись или команда не найдена",
+            "409" to "Конфликт заявки или назначенной роли"
+        )
+        @Suppress("UNCHECKED_CAST")
+        fun media(container: Map<*, *>) =
+            (container["content"] as Map<*, *>)["application/json"] as MutableMap<String, Any>
+
+        @Suppress("UNCHECKED_CAST")
+        fun model(reference: Map<*, *>): MutableMap<String, Any> {
+            val name = (reference["\$ref"] as String).substringAfterLast('/')
+            return (schemas[name] as Map<*, *>)["properties"] as MutableMap<String, Any>
+        }
+
+        fun stringEnum(vararg values: String) = mapOf("type" to "string", "enum" to values.toList())
+
+        fun roleApplicationOperation(
+            path: String, method: String, successCode: String, vararg errors: String
+        ): MutableMap<String, Any> {
+            @Suppress("UNCHECKED_CAST")
+            val operation = (paths[path] as Map<*, *>)[method] as MutableMap<String, Any>
+            operation["security"] = listOf(mapOf("bearerAuth" to emptyList<String>()))
+            if (method == "post") {
+                @Suppress("UNCHECKED_CAST")
+                val body = operation["requestBody"] as MutableMap<String, Any>
+                body["required"] = true
+                media(body).remove("examples")
+            }
+            @Suppress("UNCHECKED_CAST")
+            val responses = operation["responses"] as MutableMap<String, Any>
+            @Suppress("UNCHECKED_CAST")
+            val success = responses.getValue("200") as MutableMap<String, Any>
+            useJsonContent(success)
+            media(success).remove("examples")
+            if (successCode == "201") {
+                responses.remove("200")
+                success["description"] = "Заявка принята и ожидает рассмотрения"
+                responses[successCode] = success
+            }
+            responses["401"] = mapOf("description" to "Требуется действительный JWT")
+            errors.forEach { code -> responses[code] = problemResponse(roleApplicationErrors.getValue(code)) }
+            return operation
+        }
+        val submission = roleApplicationOperation(roleApplications, "post", "201", "400", "404", "409")
+        roleApplicationOperation("$roleApplications/mine", "get", "200")
+        roleApplicationOperation("$roleApplications/pending", "get", "200", "403")
+        val decision = roleApplicationOperation(
+            "$roleApplications/{applicationId}/decision", "post", "200", "400", "403", "404", "409"
+        )
+
+        val requestFields = model(media(submission["requestBody"] as Map<*, *>)["schema"] as Map<*, *>)
+        val requestRoles = stringEnum("ROLE_PLAYER", "ROLE_COACH", "ROLE_REFEREE")
+        val handedness = stringEnum("LEFT", "RIGHT", "BOTH")
+        val idSchema = mapOf("type" to "integer", "format" to "int64")
+        requestFields["role"] = requestRoles
+        model(requestFields["player"] as Map<*, *>)["handedness"] = handedness
+
+        val submitSuccess = (submission["responses"] as Map<*, *>)["201"] as Map<*, *>
+        val resultFields = model(media(submitSuccess)["schema"] as Map<*, *>)
+        resultFields["id"] = idSchema
+        resultFields["applicantId"] = idSchema
+        resultFields["role"] = requestRoles
+        resultFields["status"] = stringEnum("PENDING", "APPROVED", "REJECTED")
+        val submittedProfile = model(resultFields["profile"] as Map<*, *>)
+        submittedProfile["handedness"] = handedness
+        submittedProfile["activeSince"] = mapOf("type" to "string", "format" to "date")
+        submittedProfile["teamId"] = idSchema
+
+        @Suppress("UNCHECKED_CAST")
+        val decisionId = (decision["parameters"] as List<*>).single() as MutableMap<String, Any>
+        decisionId["schema"] = idSchema
+
         @Suppress("UNCHECKED_CAST")
         val securityComponents = components as MutableMap<String, Any>
         securityComponents["securitySchemes"] = mapOf("bearerAuth" to mapOf(
