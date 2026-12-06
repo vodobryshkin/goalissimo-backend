@@ -1,12 +1,14 @@
 package ru.goalissimo.backend.users.infrastructure.adapter.out;
 
+import java.util.UUID;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import ru.goalissimo.backend.users.application.port.out.PasswordHasherOutPort;
+import ru.goalissimo.backend.users.application.port.out.PasswordVerifierOutPort;
 
 /**
- * Вычисляет хеши паролей Argon2id со случайной солью для каждого вызова.
+ * Вычисляет и проверяет хеши паролей Argon2id.
  */
-public class Argon2idPasswordHasher implements PasswordHasherOutPort {
+public class Argon2idPasswordHasher implements PasswordHasherOutPort, PasswordVerifierOutPort {
 
     private static final int SALT_LENGTH_BYTES = 16;
     private static final int HASH_LENGTH_BYTES = 32;
@@ -21,6 +23,7 @@ public class Argon2idPasswordHasher implements PasswordHasherOutPort {
             MEMORY_KIB,
             ITERATIONS
     );
+    private final String dummyHash = encoder.encode(UUID.randomUUID().toString());
 
     /**
      * {@inheritDoc}
@@ -28,5 +31,13 @@ public class Argon2idPasswordHasher implements PasswordHasherOutPort {
     @Override
     public String hash(String rawPassword) {
         return encoder.encode(rawPassword);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public boolean matches(String rawPassword, String storedHash) {
+        return encoder.matches(rawPassword, storedHash == null ? dummyHash : storedHash);
     }
 }

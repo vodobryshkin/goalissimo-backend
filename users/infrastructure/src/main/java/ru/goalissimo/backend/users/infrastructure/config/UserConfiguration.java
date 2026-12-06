@@ -2,14 +2,18 @@ package ru.goalissimo.backend.users.infrastructure.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import ru.goalissimo.backend.users.application.port.in.UserLoginInPort;
 import ru.goalissimo.backend.users.application.port.in.UserRegisterInPort;
+import ru.goalissimo.backend.users.application.port.out.LoadLoginAccountOutPort;
 import ru.goalissimo.backend.users.application.port.out.PasswordHasherOutPort;
+import ru.goalissimo.backend.users.application.port.out.PasswordVerifierOutPort;
 import ru.goalissimo.backend.users.application.port.out.UserRegisterOutPort;
+import ru.goalissimo.backend.users.application.usecase.UserLoginUseCase;
 import ru.goalissimo.backend.users.application.usecase.UserRegisterUseCase;
 import ru.goalissimo.backend.users.infrastructure.adapter.out.Argon2idPasswordHasher;
 
 /**
- * Связывает сценарий регистрации с инфраструктурными адаптерами.
+ * Связывает сценарии регистрации и входа с инфраструктурными адаптерами.
  */
 @Configuration(proxyBeanMethods = false)
 public class UserConfiguration {
@@ -30,12 +34,27 @@ public class UserConfiguration {
     }
 
     /**
-     * Создаёт адаптер хеширования паролей.
+     * Создаёт общий адаптер хеширования и проверки паролей.
      *
-     * @return порт хеширования Argon2id
+     * @return адаптер Argon2id для регистрации и входа
      */
     @Bean
-    public PasswordHasherOutPort passwordHasher() {
+    public Argon2idPasswordHasher passwordHasher() {
         return new Argon2idPasswordHasher();
+    }
+
+    /**
+     * Создаёт входной порт проверки учётных данных.
+     *
+     * @param accounts чтение учётной записи и ролей
+     * @param passwordVerifier проверка пароля по хешу
+     * @return сценарий входа
+     */
+    @Bean
+    public UserLoginInPort userLoginInPort(
+            LoadLoginAccountOutPort accounts,
+            PasswordVerifierOutPort passwordVerifier
+    ) {
+        return new UserLoginUseCase(accounts, passwordVerifier);
     }
 }

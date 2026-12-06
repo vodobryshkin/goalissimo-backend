@@ -33,30 +33,24 @@ class UserLoginUseCaseTest {
 
     @Test
     void returns_all_stored_roles_when_password_matches() {
-        // Подготовка
         var account = new LoginAccount(USER_ID, USERNAME, PASSWORD_HASH, ROLES);
         when(accounts.findByUsername(USERNAME)).thenReturn(Optional.of(account));
         when(verifier.matches(PASSWORD, PASSWORD_HASH)).thenReturn(true);
 
-        // Действие
         var result = useCase.login(USERNAME, PASSWORD);
 
-        // Проверка
         assertThat(result).isEqualTo(new UserLoginResult(USER_ID, USERNAME, ROLES));
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void rejects_wrong_password_and_unknown_username_with_the_same_error(boolean accountExists) {
-        // Подготовка
         var account = new LoginAccount(USER_ID, USERNAME, PASSWORD_HASH, ROLES);
         when(accounts.findByUsername(USERNAME))
                 .thenReturn(accountExists ? Optional.of(account) : Optional.empty());
 
-        // Действие
         var failure = catchThrowable(() -> useCase.login(USERNAME, PASSWORD));
 
-        // Проверка
         assertThat(failure).isExactlyInstanceOf(InvalidLoginCredentials.class)
                 .hasMessage("INVALID_CREDENTIALS");
         verify(verifier).matches(PASSWORD, accountExists ? PASSWORD_HASH : null);
@@ -64,14 +58,11 @@ class UserLoginUseCaseTest {
 
     @Test
     void rejects_unknown_username_even_when_dummy_comparison_matches() {
-        // Подготовка
         when(accounts.findByUsername(USERNAME)).thenReturn(Optional.empty());
         when(verifier.matches(PASSWORD, null)).thenReturn(true);
 
-        // Действие
         var failure = catchThrowable(() -> useCase.login(USERNAME, PASSWORD));
 
-        // Проверка
         assertThat(failure).isExactlyInstanceOf(InvalidLoginCredentials.class);
     }
 }

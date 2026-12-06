@@ -22,7 +22,7 @@ dependencies {
         "org.springframework.boot:spring-boot-starter-webmvc"
     )
     implementation(
-        "org.springframework.boot:spring-boot-starter-jooq"
+        "org.springframework.boot:spring-boot-starter-jdbc"
     )
     implementation(
         "org.springframework.boot:spring-boot-starter-data-jpa"
@@ -34,7 +34,7 @@ dependencies {
         "org.springframework.boot:spring-boot-starter-liquibase"
     )
     implementation("org.springframework.security:spring-security-crypto")
-    implementation("org.springframework.boot:spring-boot-starter-security")
+    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
 
     runtimeOnly("org.bouncycastle:bcprov-jdk18on:1.87")
     runtimeOnly("org.postgresql:postgresql")
@@ -114,17 +114,56 @@ tasks.named("smartDocOpenApi") {
                 "detail" to mapOf("type" to "string")
             )
         )
+        fun problemResponse(description: String) = mapOf(
+            "description" to description,
+            "content" to mapOf("application/problem+json" to mapOf("schema" to problemSchema))
+        )
         mapOf(
             "400" to "Некорректный запрос",
             "404" to "Выбранная команда не найдена",
             "409" to "Логин или e-mail уже занят"
         )
             .forEach { (status, description) ->
-                responses[status] = mapOf(
-                    "description" to description,
-                    "content" to mapOf("application/problem+json" to mapOf("schema" to problemSchema))
-                )
+                responses[status] = problemResponse(description)
             }
+
+        fun useJsonContent(response: MutableMap<String, Any>) {
+            val content = response["content"] as Map<*, *>
+            response["content"] = mapOf("application/json" to content.values.single())
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        val login = (paths["/api/v1/auth/login"] as Map<*, *>)["post"] as MutableMap<String, Any>
+        @Suppress("UNCHECKED_CAST")
+        val loginRequest = login["requestBody"] as MutableMap<String, Any>
+        loginRequest["required"] = true
+        @Suppress("UNCHECKED_CAST")
+        val loginResponses = login["responses"] as MutableMap<String, Any>
+        @Suppress("UNCHECKED_CAST")
+        val loginSuccess = loginResponses.getValue("200") as MutableMap<String, Any>
+        useJsonContent(loginSuccess)
+        loginSuccess["headers"] = mapOf("Authorization" to mapOf(
+            "description" to "Bearer-токен доступа",
+            "schema" to mapOf("type" to "string")
+        ))
+        loginResponses["400"] = problemResponse("Некорректный запрос")
+        loginResponses["401"] = problemResponse("Неверный логин или пароль")
+
+        @Suppress("UNCHECKED_CAST")
+        val me = (paths["/api/v1/auth/me"] as Map<*, *>)["get"] as MutableMap<String, Any>
+        @Suppress("UNCHECKED_CAST")
+        val meResponses = me["responses"] as MutableMap<String, Any>
+        @Suppress("UNCHECKED_CAST")
+        val meSuccess = meResponses.getValue("200") as MutableMap<String, Any>
+        useJsonContent(meSuccess)
+        meResponses["401"] = mapOf("description" to "Требуется действительный JWT")
+        meResponses["403"] = mapOf("description" to "Требуется базовая роль")
+        me["security"] = listOf(mapOf("bearerAuth" to emptyList<String>()))
+        @Suppress("UNCHECKED_CAST")
+        val securityComponents = components as MutableMap<String, Any>
+        securityComponents["securitySchemes"] = mapOf("bearerAuth" to mapOf(
+            "type" to "http", "scheme" to "bearer", "bearerFormat" to "JWT"
+        ))
         file.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(document), true) + "\n")
     }
 }
