@@ -3,7 +3,7 @@ package ru.goalissimo.backend.tournaments.domain.exception;
 import java.io.Serial;
 
 /**
- * Отклонение изменения состава организатором другого турнира.
+ * Отклонение доступа к операциям организатора другого турнира.
  */
 public final class TournamentOrganizerMismatchException extends RuntimeException {
 

@@ -3,7 +3,7 @@ package ru.goalissimo.backend.tournaments.application.exception;
 import java.io.Serial;
 
 /**
- * Отклонение создания турнира при отсутствии профиля организатора.
+ * Отклонение операции организатора при отсутствии его профиля.
  */
 public class OrganizerProfileNotFoundException extends RuntimeException {
 

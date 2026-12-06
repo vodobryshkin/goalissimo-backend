@@ -81,6 +81,18 @@ public final class Tournament {
     }
 
     /**
+     * Проверяет, что указанный профиль принадлежит организатору турнира.
+     *
+     * @param organizerId идентификатор профиля организатора
+     * @throws TournamentOrganizerMismatchException если профиль не относится к организатору турнира
+     */
+    public void checkOrganizer(long organizerId) {
+        if (this.organizerId != organizerId) {
+            throw new TournamentOrganizerMismatchException();
+        }
+    }
+
+    /**
      * Проверяет право организатора изменить состав участников до начала турнира.
      *
      * @param organizerId идентификатор профиля организатора, меняющего состав
@@ -89,9 +101,7 @@ public final class Tournament {
      * @throws TournamentAlreadyStartedException если дата начала наступила
      */
     public void checkParticipantChangeAllowed(long organizerId, LocalDate date) {
-        if (this.organizerId != organizerId) {
-            throw new TournamentOrganizerMismatchException();
-        }
+        checkOrganizer(organizerId);
         if (hasStartedBy(date)) {
             throw new TournamentAlreadyStartedException();
         }
