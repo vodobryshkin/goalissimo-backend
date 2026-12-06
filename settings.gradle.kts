@@ -7,7 +7,8 @@ include(
     "users-application",
     "users-infrastructure",
     "tournaments-domain",
-    "tournaments-application"
+    "tournaments-application",
+    "tournaments-infrastructure"
 )
 
 project(":users-domain").projectDir =
@@ -24,3 +25,6 @@ project(":tournaments-domain").projectDir =
 
 project(":tournaments-application").projectDir =
     file("tournaments/application")
+
+project(":tournaments-infrastructure").projectDir =
+    file("tournaments/infrastructure")

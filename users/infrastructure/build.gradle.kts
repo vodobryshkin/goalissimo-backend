@@ -1,5 +1,6 @@
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
+import io.github.smartdoc.gradle.task.DocBaseTask
 
 plugins {
     `java-library`
@@ -47,10 +48,32 @@ dependencies {
     )
 }
 
+val apiDocConfig = rootProject.file("bootstrap/src/main/resources/smart-doc.json")
+val resolvedApiDocConfig = layout.buildDirectory.file("smart-doc/config.json")
+val prepareApiDocConfig = tasks.register("prepareApiDocConfig") {
+    val repositoryRoot = rootProject.projectDir
+    inputs.file(apiDocConfig)
+    inputs.property("repositoryRoot", repositoryRoot.absolutePath)
+    outputs.file(resolvedApiDocConfig)
+    doLast {
+        @Suppress("UNCHECKED_CAST")
+        val config = JsonSlurper().parse(apiDocConfig) as MutableMap<String, Any>
+        config["sourceCodePaths"] = (config["sourceCodePaths"] as List<*>).map { source ->
+            val path = (source as Map<*, *>)["path"] as String
+            mapOf("path" to repositoryRoot.resolve(path).absolutePath)
+        }
+        val file = resolvedApiDocConfig.get().asFile
+        file.parentFile.mkdirs()
+        file.writeText(JsonOutput.toJson(config))
+    }
+}
+
 smartdoc {
-    configFile = rootProject.file(
-        "bootstrap/src/main/resources/smart-doc.json"
-    )
+    configFile = resolvedApiDocConfig.get().asFile
+}
+
+tasks.withType<DocBaseTask>().configureEach {
+    dependsOn(prepareApiDocConfig)
 }
 
 tasks.named("build") {
@@ -205,10 +228,13 @@ tasks.named("smartDocOpenApi") {
             (container["content"] as Map<*, *>)["application/json"] as MutableMap<String, Any>
 
         @Suppress("UNCHECKED_CAST")
-        fun model(reference: Map<*, *>): MutableMap<String, Any> {
+        fun definition(reference: Map<*, *>): MutableMap<String, Any> {
             val name = (reference["\$ref"] as String).substringAfterLast('/')
-            return (schemas[name] as Map<*, *>)["properties"] as MutableMap<String, Any>
+            return schemas[name] as MutableMap<String, Any>
         }
+
+        @Suppress("UNCHECKED_CAST")
+        fun model(reference: Map<*, *>) = definition(reference)["properties"] as MutableMap<String, Any>
 
         fun stringEnum(vararg values: String) = mapOf("type" to "string", "enum" to values.toList())
 
@@ -267,6 +293,54 @@ tasks.named("smartDocOpenApi") {
         @Suppress("UNCHECKED_CAST")
         val decisionId = (decision["parameters"] as List<*>).single() as MutableMap<String, Any>
         decisionId["schema"] = idSchema
+
+        @Suppress("UNCHECKED_CAST")
+        val tournament = (paths["/api/v1/tournaments"] as Map<*, *>)["post"] as MutableMap<String, Any>
+        tournament["security"] = listOf(mapOf("bearerAuth" to emptyList<String>()))
+        @Suppress("UNCHECKED_CAST")
+        val tournamentBody = tournament["requestBody"] as MutableMap<String, Any>
+        tournamentBody["required"] = true
+        media(tournamentBody).remove("examples")
+        val tournamentRequest = media(tournamentBody)["schema"] as Map<*, *>
+        val format = stringEnum("CHAMPIONSHIP", "CUP", "CUP_WITH_GROUP_STAGE")
+        val positiveInteger = mapOf("type" to "integer", "format" to "int32", "minimum" to 1)
+        fun tournamentFields(fields: MutableMap<String, Any>) {
+            fields["title"] = mapOf("type" to "string", "minLength" to 1, "description" to "Название турнира")
+            fields["format"] = format
+            fields["playersPerTeam"] = positiveInteger
+            fields["plannedTeamCount"] = positiveInteger
+            fields["description"] = mapOf("type" to listOf("string", "null"))
+            fields["startDate"] = mapOf("type" to listOf("string", "null"), "format" to "date")
+            fields["groupCount"] = positiveInteger + ("type" to listOf("integer", "null"))
+        }
+        tournamentFields(model(tournamentRequest))
+        definition(tournamentRequest).putAll(mapOf(
+            "if" to mapOf("properties" to mapOf("format" to mapOf("const" to "CUP_WITH_GROUP_STAGE"))),
+            "then" to mapOf("required" to listOf("groupCount"), "properties" to mapOf("groupCount" to positiveInteger)),
+            "else" to mapOf("properties" to mapOf("groupCount" to mapOf("type" to "null")))
+        ))
+
+        @Suppress("UNCHECKED_CAST")
+        val tournamentResponses = tournament["responses"] as MutableMap<String, Any>
+        @Suppress("UNCHECKED_CAST")
+        val tournamentSuccess = tournamentResponses.remove("200") as MutableMap<String, Any>
+        tournamentSuccess["description"] = "Турнир создан"
+        useJsonContent(tournamentSuccess)
+        media(tournamentSuccess).remove("examples")
+        val tournamentResponse = media(tournamentSuccess)["schema"] as Map<*, *>
+        val tournamentResult = model(tournamentResponse)
+        tournamentFields(tournamentResult)
+        tournamentResult["id"] = idSchema
+        definition(tournamentResponse)["required"] = listOf("id", "title", "playersPerTeam", "plannedTeamCount", "format")
+        tournamentResponses["201"] = tournamentSuccess
+        tournamentResponses["400"] = problemResponse("Некорректные параметры турнира")
+        tournamentResponses["401"] = mapOf(
+            "description" to "Требуется действительный JWT",
+            "headers" to mapOf("WWW-Authenticate" to mapOf("schema" to mapOf("type" to "string")))
+        )
+        tournamentResponses["403"] = problemResponse(
+            "Требуется ROLE_ORGANIZER. При отсутствии профиля ответ содержит код ORGANIZER_PROFILE_NOT_FOUND"
+        )
 
         @Suppress("UNCHECKED_CAST")
         val securityComponents = components as MutableMap<String, Any>
