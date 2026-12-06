@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 import ru.goalissimo.backend.tournaments.application.dto.TournamentTeam;
 import ru.goalissimo.backend.tournaments.application.dto.TournamentTeamsResult;
 import ru.goalissimo.backend.tournaments.application.exception.TournamentTeamNotFoundException;
+import ru.goalissimo.backend.tournaments.application.port.out.RemoveTournamentTeamOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TournamentTeamsOutPort;
 import ru.goalissimo.backend.tournaments.domain.model.Tournament;
 import ru.goalissimo.backend.tournaments.domain.model.TournamentFormat;
@@ -19,9 +20,11 @@ import ru.goalissimo.backend.tournaments.domain.model.TournamentFormat;
  * Читает турнир и сохраняет его состав в PostgreSQL.
  */
 @Repository
-public class TournamentTeamsJdbcAdapter implements TournamentTeamsOutPort {
+public class TournamentTeamsJdbcAdapter
+        implements TournamentTeamsOutPort, RemoveTournamentTeamOutPort {
 
     private static final String TOURNAMENT_ID = "tournamentId";
+    private static final String TEAM_ID = "teamId";
     private static final String FIND_TOURNAMENT =
             """
             SELECT organizer_id, title, description, tournament_type, players_per_team,
@@ -108,11 +111,23 @@ public class TournamentTeamsJdbcAdapter implements TournamentTeamsOutPort {
                     ON CONFLICT (tournament_id, team_id) DO NOTHING
                 )
                 SELECT EXISTS (SELECT 1 FROM target_team)
-                """).param(TOURNAMENT_ID, tournamentId).param("teamId", teamId)
+                """).param(TOURNAMENT_ID, tournamentId).param(TEAM_ID, teamId)
                 .query(Boolean.class).single();
         if (!teamExists) {
             throw new TournamentTeamNotFoundException();
         }
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public boolean removeParticipant(long tournamentId, long teamId) {
+        return jdbc.sql(
+                """
+                DELETE FROM teams_tournaments
+                WHERE tournament_id = :tournamentId AND team_id = :teamId
+                """).param(TOURNAMENT_ID, tournamentId).param(TEAM_ID, teamId).update() == 1;
     }
 
     private Optional<Tournament> readTournament(long tournamentId, String sql) {
