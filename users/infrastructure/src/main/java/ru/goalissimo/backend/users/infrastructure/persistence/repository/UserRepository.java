@@ -96,4 +96,16 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
             String qualificationLevel,
             LocalDate refereeSince
     );
+
+    /**
+     * Создаёт профиль организатора в текущей транзакции.
+     *
+     * @param userId идентификатор учётной записи
+     * @param contactEmail контактный адрес электронной почты или null
+     * @param contactPhone контактный телефон или null
+     */
+    @Modifying
+    @Query(value = "INSERT INTO organizers (user_id, contact_email, contact_phone) "
+            + "VALUES (?1, ?2, ?3)", nativeQuery = true)
+    void insertOrganizer(Long userId, String contactEmail, String contactPhone);
 }
