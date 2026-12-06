@@ -2,6 +2,7 @@ package ru.goalissimo.backend.users.application.usecase;
 
 import ru.goalissimo.backend.users.application.dto.CoachRegistrationCommand;
 import ru.goalissimo.backend.users.application.dto.PlayerRegistrationCommand;
+import ru.goalissimo.backend.users.application.dto.RefereeRegistrationCommand;
 import ru.goalissimo.backend.users.application.dto.UserRegisterResult;
 import ru.goalissimo.backend.users.application.exception.UserNameAlreadyExist;
 import ru.goalissimo.backend.users.application.port.in.UserRegisterInPort;
@@ -70,6 +71,21 @@ public class UserRegisterUseCase implements UserRegisterInPort {
                 command.getEmail(), command.getGender()
         );
         UserModel saved = userRegisterOutPort.saveCoach(
+                user, UserRole.ROLE_USER, command.getProfile()
+        );
+        return new UserRegisterResult(saved.getId(), saved.getUsername());
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public UserRegisterResult registerReferee(RefereeRegistrationCommand command) {
+        UserModel user = createUser(
+                command.getUsername(), command.getPassword(), command.getFullName(),
+                command.getEmail(), command.getGender()
+        );
+        UserModel saved = userRegisterOutPort.saveReferee(
                 user, UserRole.ROLE_USER, command.getProfile()
         );
         return new UserRegisterResult(saved.getId(), saved.getUsername());

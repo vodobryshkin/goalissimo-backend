@@ -2,6 +2,7 @@ package ru.goalissimo.backend.users.application.port.in;
 
 import ru.goalissimo.backend.users.application.dto.CoachRegistrationCommand;
 import ru.goalissimo.backend.users.application.dto.PlayerRegistrationCommand;
+import ru.goalissimo.backend.users.application.dto.RefereeRegistrationCommand;
 import ru.goalissimo.backend.users.application.dto.UserRegisterResult;
 import ru.goalissimo.backend.users.application.exception.RegistrationTeamNotFound;
 import ru.goalissimo.backend.users.application.exception.UserEmailAlreadyExists;
@@ -43,4 +44,14 @@ public interface UserRegisterInPort {
      * @throws UserNameAlreadyExist если логин уже занят
      */
     UserRegisterResult registerCoach(CoachRegistrationCommand command);
+
+    /**
+     * Регистрирует учётную запись с профилем судьи и базовой ролью.
+     *
+     * @param command данные учётной записи и профиля
+     * @return идентификатор и логин сохранённого судьи
+     * @throws UserEmailAlreadyExists если адрес уже занят
+     * @throws UserNameAlreadyExist если логин уже занят
+     */
+    UserRegisterResult registerReferee(RefereeRegistrationCommand command);
 }
