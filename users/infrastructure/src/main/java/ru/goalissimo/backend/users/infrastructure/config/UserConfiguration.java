@@ -2,6 +2,7 @@ package ru.goalissimo.backend.users.infrastructure.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import ru.goalissimo.backend.users.application.port.in.RoleApplicationInPort;
 import ru.goalissimo.backend.users.application.port.in.UserLoginInPort;
 import ru.goalissimo.backend.users.application.port.in.UserRegisterInPort;
 import ru.goalissimo.backend.users.application.port.in.UserSessionInPort;
@@ -9,8 +10,10 @@ import ru.goalissimo.backend.users.application.port.out.LoadLoginAccountOutPort;
 import ru.goalissimo.backend.users.application.port.out.LoadSessionUserOutPort;
 import ru.goalissimo.backend.users.application.port.out.PasswordHasherOutPort;
 import ru.goalissimo.backend.users.application.port.out.PasswordVerifierOutPort;
+import ru.goalissimo.backend.users.application.port.out.RoleApplicationOutPort;
 import ru.goalissimo.backend.users.application.port.out.UserRegisterOutPort;
 import ru.goalissimo.backend.users.application.port.out.UserSessionOutPort;
+import ru.goalissimo.backend.users.application.usecase.RoleApplicationUseCase;
 import ru.goalissimo.backend.users.application.usecase.UserLoginUseCase;
 import ru.goalissimo.backend.users.application.usecase.UserRegisterUseCase;
 import ru.goalissimo.backend.users.application.usecase.UserSessionUseCase;
@@ -74,5 +77,16 @@ public class UserConfiguration {
             UserSessionOutPort sessions, LoadSessionUserOutPort users
     ) {
         return new UserSessionUseCase(sessions, users);
+    }
+
+    /**
+     * Создаёт входной порт подачи и рассмотрения заявок на роли.
+     *
+     * @param store хранилище заявок, профилей и назначений
+     * @return сценарий работы с заявками
+     */
+    @Bean
+    public RoleApplicationInPort roleApplicationInPort(RoleApplicationOutPort store) {
+        return new RoleApplicationUseCase(store);
     }
 }

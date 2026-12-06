@@ -7,7 +7,7 @@ import lombok.Getter;
  * Данные игрока, заполняемые при регистрации.
  */
 @Getter
-public final class PlayerProfile {
+public final class PlayerProfile implements RoleProfile {
 
     private final BigDecimal heightMeters;
     private final BigDecimal weightKilograms;
@@ -35,6 +35,15 @@ public final class PlayerProfile {
         this.heightMeters = heightMeters;
         this.weightKilograms = weightKilograms;
         this.handedness = handedness;
+    }
+
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public UserRole role() {
+        return UserRole.ROLE_PLAYER;
     }
 
     /**

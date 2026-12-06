@@ -19,11 +19,12 @@ public final class RoleApplication {
     private final UserRole role;
 
     @Getter
-    private RoleApplicationStatus status = RoleApplicationStatus.PENDING;
+    private RoleApplicationStatus status;
 
-    private RoleApplication(long applicantId, UserRole role) {
+    private RoleApplication(long applicantId, UserRole role, RoleApplicationStatus status) {
         this.applicantId = applicantId;
         this.role = role;
+        this.status = status;
     }
 
     /**
@@ -44,7 +45,21 @@ public final class RoleApplication {
         if (assignedRoles.contains(role)) {
             throw new IllegalArgumentException("ROLE_ALREADY_GRANTED");
         }
-        return new RoleApplication(applicantId, role);
+        return new RoleApplication(applicantId, role, RoleApplicationStatus.PENDING);
+    }
+
+    /**
+     * Восстанавливает сохранённое состояние заявки для рассмотрения.
+     *
+     * @param applicantId идентификатор заявителя
+     * @param role запрошенная роль
+     * @param status сохранённое состояние
+     * @return заявка в сохранённом состоянии
+     */
+    public static RoleApplication restore(
+            long applicantId, UserRole role, RoleApplicationStatus status
+    ) {
+        return new RoleApplication(applicantId, role, status);
     }
 
     /**
