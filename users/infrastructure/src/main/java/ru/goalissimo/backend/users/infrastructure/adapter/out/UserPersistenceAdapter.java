@@ -11,6 +11,7 @@ import ru.goalissimo.backend.users.application.exception.UserNameAlreadyExist;
 import ru.goalissimo.backend.users.application.port.out.UserRegisterOutPort;
 import ru.goalissimo.backend.users.domain.model.CoachProfile;
 import ru.goalissimo.backend.users.domain.model.PlayerProfile;
+import ru.goalissimo.backend.users.domain.model.RefereeProfile;
 import ru.goalissimo.backend.users.domain.model.UserModel;
 import ru.goalissimo.backend.users.domain.model.UserRole;
 import ru.goalissimo.backend.users.infrastructure.persistence.entity.UserEntity;
@@ -106,6 +107,25 @@ public class UserPersistenceAdapter implements UserRegisterOutPort {
         return persist(user, role, userId -> userRepository.insertCoachAndTeamRequest(
                 userId, profile.getQualificationLevel(), profile.getCoachesSince(),
                 profile.getTeamId()
+        ));
+    }
+
+    /**
+     * Сохраняет учётную запись, базовую роль и профиль судьи в одной транзакции.
+     * При ошибке все изменения откатываются.
+     *
+     * @param user новая учётная запись
+     * @param role базовая роль
+     * @param profile профиль судьи
+     * @return сохранённая учётная запись с идентификатором
+     * @throws UserEmailAlreadyExists если адрес уже занят
+     * @throws UserNameAlreadyExist если логин уже занят
+     */
+    @Override
+    @Transactional
+    public UserModel saveReferee(UserModel user, UserRole role, RefereeProfile profile) {
+        return persist(user, role, userId -> userRepository.insertReferee(
+                userId, profile.getQualificationLevel(), profile.getRefereeSince()
         ));
     }
 

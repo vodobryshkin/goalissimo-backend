@@ -5,6 +5,8 @@ import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.util.Objects;
+import java.util.stream.Stream;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
@@ -69,6 +71,12 @@ public class UserRegisterRequest {
     private CoachProfileRequest coach;
 
     /**
+     * Данные профиля судьи.
+     */
+    @Valid
+    private RefereeProfileRequest referee;
+
+    /**
      * Создаёт запрос на базовую регистрацию.
      *
      * @param username логин
@@ -86,15 +94,16 @@ public class UserRegisterRequest {
      */
     @AssertTrue(message = "INVALID_REGISTRATION_PROFILE")
     public boolean isRoleProfileValid() {
+        long profileCount = Stream.of(player, coach, referee).filter(Objects::nonNull).count();
         if (requestedRole == null) {
-            return player == null && coach == null && fullName == null && email == null
-                    && gender == null;
+            return profileCount == 0 && fullName == null && email == null && gender == null;
         }
-        boolean profileMatches = switch (requestedRole) {
-            case PLAYER -> player != null && coach == null;
-            case COACH -> coach != null && player == null;
+        Object selectedProfile = switch (requestedRole) {
+            case PLAYER -> player;
+            case COACH -> coach;
+            case REFEREE -> referee;
         };
-        return profileMatches && StringUtils.hasText(fullName)
+        return profileCount == 1 && selectedProfile != null && StringUtils.hasText(fullName)
                 && StringUtils.hasText(email) && gender != null;
     }
 
@@ -103,6 +112,7 @@ public class UserRegisterRequest {
      */
     public enum RequestedRole {
         PLAYER,
-        COACH
+        COACH,
+        REFEREE
     }
 }

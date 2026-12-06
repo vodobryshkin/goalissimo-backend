@@ -8,10 +8,12 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import ru.goalissimo.backend.users.application.dto.CoachRegistrationCommand;
 import ru.goalissimo.backend.users.application.dto.PlayerRegistrationCommand;
+import ru.goalissimo.backend.users.application.dto.RefereeRegistrationCommand;
 import ru.goalissimo.backend.users.application.dto.UserRegisterResult;
 import ru.goalissimo.backend.users.application.port.in.UserRegisterInPort;
 import ru.goalissimo.backend.users.domain.model.CoachProfile;
 import ru.goalissimo.backend.users.domain.model.PlayerProfile;
+import ru.goalissimo.backend.users.domain.model.RefereeProfile;
 import ru.goalissimo.backend.users.infrastructure.dto.web.UserRegisterRequest;
 import ru.goalissimo.backend.users.infrastructure.dto.web.UserRegisterResponse;
 
@@ -51,6 +53,7 @@ public class UserRestController {
             case null -> inPort.register(request.getUsername(), request.getPassword());
             case PLAYER -> registerPlayer(request);
             case COACH -> registerCoach(request);
+            case REFEREE -> registerReferee(request);
         };
         return new UserRegisterResponse(result.getId(), result.getUsername());
     }
@@ -72,6 +75,17 @@ public class UserRestController {
                 coach.getTeamId(), coach.getQualificationLevel(), coach.getCoachesSince()
         );
         return inPort.registerCoach(new CoachRegistrationCommand(
+                request.getUsername(), request.getPassword(), request.getFullName(),
+                request.getEmail(), request.getGender(), profile
+        ));
+    }
+
+    private UserRegisterResult registerReferee(UserRegisterRequest request) {
+        var referee = request.getReferee();
+        var profile = new RefereeProfile(
+                referee.getQualificationLevel(), referee.getRefereeSince()
+        );
+        return inPort.registerReferee(new RefereeRegistrationCommand(
                 request.getUsername(), request.getPassword(), request.getFullName(),
                 request.getEmail(), request.getGender(), profile
         ));

@@ -80,4 +80,20 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
             @Param("coachesSince") LocalDate coachesSince,
             @Param("teamId") long teamId
     );
+
+    /**
+     * Создаёт профиль судьи в текущей транзакции.
+     *
+     * @param userId идентификатор учётной записи
+     * @param qualificationLevel квалификация судьи
+     * @param refereeSince дата начала судейской деятельности или null
+     */
+    @Modifying
+    @Query(value = "INSERT INTO referees (user_id, referee_qualification_level, referee_since) "
+            + "VALUES (?1, ?2, ?3)", nativeQuery = true)
+    void insertReferee(
+            Long userId,
+            String qualificationLevel,
+            LocalDate refereeSince
+    );
 }

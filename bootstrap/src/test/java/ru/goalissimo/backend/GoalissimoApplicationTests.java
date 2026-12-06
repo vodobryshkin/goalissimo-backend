@@ -105,7 +105,7 @@ class GoalissimoApplicationTests {
                 .query(String.class)
                 .list();
 
-        assertThat(roles).containsExactly("ROLE_USER");
+        assertThat(roles).containsExactly(UserRole.ROLE_USER.name());
     }
 
     @Test
@@ -138,7 +138,7 @@ class GoalissimoApplicationTests {
                 .containsEntry("height_meters", "1.82")
                 .containsEntry("weight_kilograms", "76.5")
                 .containsEntry("handedness", "LEFT")
-                .containsEntry("authority_title", "ROLE_USER");
+                .containsEntry("authority_title", UserRole.ROLE_USER.name());
     }
 
     @Test
@@ -191,7 +191,7 @@ class GoalissimoApplicationTests {
         assertThat(coach).containsEntry("coach_qualification_level", "UEFA_C")
                 .containsEntry("coaches_since", "2020-02-01")
                 .containsEntry("team_id", teamId)
-                .containsEntry("authority_title", "ROLE_USER")
+                .containsEntry("authority_title", UserRole.ROLE_USER.name())
                 .containsEntry("active_team_id", null);
     }
 
@@ -219,6 +219,54 @@ class GoalissimoApplicationTests {
                 """
                 {"username":"invalid-coach","password":"test-password","fullName":"Тренер",
                  "email":"invalid-coach@example.test","gender":"MALE","requestedRole":"COACH"%s}
+                """.formatted(profile);
+        var response = mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andReturn().getResponse();
+
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+    }
+
+    @Test
+    void referee_registration_saves_profile_with_basic_authority() throws Exception {
+        String body =
+                """
+                {
+                  "username":"new-referee", "password":"test-password", "fullName":"Новый Судья",
+                  "email":"referee@example.test", "gender":"FEMALE", "requestedRole":"REFEREE",
+                  "referee":{"qualificationLevel":"REGIONAL","refereeSince":"2021-05-10"}
+                }
+                """;
+        mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.username").value("new-referee"));
+
+        var referee = jdbc.sql(
+                    """
+                    select r.referee_qualification_level, cast(r.referee_since as text) as referee_since,
+                           a.authority_title
+                    from users u join referees r on r.user_id = u.user_id
+                    join authorities a on a.user_id = u.user_id
+                    where u.username = 'new-referee'
+                    """)
+                .query().singleRow();
+
+        assertThat(referee).containsEntry("referee_qualification_level", "REGIONAL")
+                .containsEntry("referee_since", "2021-05-10")
+                .containsEntry("authority_title", UserRole.ROLE_USER.name());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "",
+        ",\"referee\":{}",
+        ",\"referee\":{\"qualificationLevel\":\"REGIONAL\"},\"player\":{}",
+        ",\"referee\":{\"qualificationLevel\":\"REGIONAL\"},\"coach\":{}"
+    })
+    void referee_registration_rejects_invalid_or_mixed_profile(String profile) throws Exception {
+        String body =
+                """
+                {"username":"invalid-referee","password":"test-password","fullName":"Судья",
+                 "email":"invalid-referee@example.test","gender":"MALE","requestedRole":"REFEREE"%s}
                 """.formatted(profile);
         var response = mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andReturn().getResponse();
