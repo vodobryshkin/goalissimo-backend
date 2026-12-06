@@ -79,7 +79,12 @@ tasks.named("smartDocOpenApi") {
         @Suppress("UNCHECKED_CAST")
         val requestSchema = schemas[schemaName] as MutableMap<String, Any>
         val commonProfileFields = listOf("requestedRole", "fullName", "email", "gender")
-        val roleProfiles = mapOf("PLAYER" to "player", "COACH" to "coach", "REFEREE" to "referee")
+        val roleProfiles = mapOf(
+            "PLAYER" to "player",
+            "COACH" to "coach",
+            "REFEREE" to "referee",
+            "ORGANIZER" to "organizer"
+        )
         val profileFields = roleProfiles.values
         fun forbidFields(fields: Collection<String>) =
             mapOf("anyOf" to fields.map { mapOf("required" to listOf(it)) })

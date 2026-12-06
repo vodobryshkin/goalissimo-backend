@@ -39,6 +39,7 @@ import ru.goalissimo.backend.users.domain.model.UserRole;
 @AutoConfigureMockMvc
 class GoalissimoApplicationTests {
 
+    private static final String AUTHORITY_TITLE = "authority_title";
     private static final String REGISTER_URL = "/api/v1/users/register";
     private static final String PASSWORD = "test-password";
 
@@ -138,7 +139,7 @@ class GoalissimoApplicationTests {
                 .containsEntry("height_meters", "1.82")
                 .containsEntry("weight_kilograms", "76.5")
                 .containsEntry("handedness", "LEFT")
-                .containsEntry("authority_title", UserRole.ROLE_USER.name());
+                .containsEntry(AUTHORITY_TITLE, UserRole.ROLE_USER.name());
     }
 
     @Test
@@ -191,7 +192,7 @@ class GoalissimoApplicationTests {
         assertThat(coach).containsEntry("coach_qualification_level", "UEFA_C")
                 .containsEntry("coaches_since", "2020-02-01")
                 .containsEntry("team_id", teamId)
-                .containsEntry("authority_title", UserRole.ROLE_USER.name())
+                .containsEntry(AUTHORITY_TITLE, UserRole.ROLE_USER.name())
                 .containsEntry("active_team_id", null);
     }
 
@@ -252,7 +253,7 @@ class GoalissimoApplicationTests {
 
         assertThat(referee).containsEntry("referee_qualification_level", "REGIONAL")
                 .containsEntry("referee_since", "2021-05-10")
-                .containsEntry("authority_title", UserRole.ROLE_USER.name());
+                .containsEntry(AUTHORITY_TITLE, UserRole.ROLE_USER.name());
     }
 
     @ParameterizedTest
@@ -267,6 +268,74 @@ class GoalissimoApplicationTests {
                 """
                 {"username":"invalid-referee","password":"test-password","fullName":"Судья",
                  "email":"invalid-referee@example.test","gender":"MALE","requestedRole":"REFEREE"%s}
+                """.formatted(profile);
+        var response = mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andReturn().getResponse();
+
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+    }
+
+    @Test
+    void organizer_registration_saves_profile_with_basic_authority() throws Exception {
+        String body =
+                """
+                {
+                  "username":"new-organizer", "password":"test-password", "fullName":"Новый Организатор",
+                  "email":"account-organizer@example.test", "gender":"FEMALE", "requestedRole":"ORGANIZER",
+                  "organizer":{"contactEmail":"events@example.test","contactPhone":"+7 900 000 00 00"}
+                }
+                """;
+        mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.username").value("new-organizer"));
+
+        var organizer = jdbc.sql(
+                    """
+                    select o.contact_email, o.contact_phone, a.authority_title
+                    from users u join organizers o on o.user_id = u.user_id
+                    join authorities a on a.user_id = u.user_id
+                    where u.username = 'new-organizer'
+                    """)
+                .query().singleRow();
+
+        assertThat(organizer).containsEntry("contact_email", "events@example.test")
+                .containsEntry("contact_phone", "+7 900 000 00 00")
+                .containsEntry(AUTHORITY_TITLE, UserRole.ROLE_USER.name());
+    }
+
+    @Test
+    void organizer_registration_accepts_missing_contacts() throws Exception {
+        String body =
+                """
+                {"username":"organizer-no-contacts","password":"test-password","fullName":"Организатор",
+                 "email":"organizer-no-contacts@example.test","gender":"MALE",
+                 "requestedRole":"ORGANIZER","organizer":{}}
+                """;
+        mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+
+        var contacts = jdbc.sql(
+                    """
+                    select o.contact_email, o.contact_phone
+                    from users u join organizers o on o.user_id = u.user_id
+                    where u.username = 'organizer-no-contacts'
+                    """)
+                .query().singleRow();
+
+        assertThat(contacts).containsEntry("contact_email", null).containsEntry("contact_phone", null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "",
+        ",\"organizer\":{\"contactEmail\":\"invalid-email\"}",
+        ",\"organizer\":{},\"referee\":{\"qualificationLevel\":\"REGIONAL\"}"
+    })
+    void organizer_registration_rejects_invalid_or_mixed_profile(String profile) throws Exception {
+        String body =
+                """
+                {"username":"invalid-organizer","password":"test-password","fullName":"Организатор",
+                 "email":"invalid-organizer@example.test","gender":"MALE","requestedRole":"ORGANIZER"%s}
                 """.formatted(profile);
         var response = mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andReturn().getResponse();

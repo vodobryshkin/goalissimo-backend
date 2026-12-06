@@ -7,11 +7,13 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import ru.goalissimo.backend.users.application.dto.CoachRegistrationCommand;
+import ru.goalissimo.backend.users.application.dto.OrganizerRegistrationCommand;
 import ru.goalissimo.backend.users.application.dto.PlayerRegistrationCommand;
 import ru.goalissimo.backend.users.application.dto.RefereeRegistrationCommand;
 import ru.goalissimo.backend.users.application.dto.UserRegisterResult;
 import ru.goalissimo.backend.users.application.port.in.UserRegisterInPort;
 import ru.goalissimo.backend.users.domain.model.CoachProfile;
+import ru.goalissimo.backend.users.domain.model.OrganizerProfile;
 import ru.goalissimo.backend.users.domain.model.PlayerProfile;
 import ru.goalissimo.backend.users.domain.model.RefereeProfile;
 import ru.goalissimo.backend.users.infrastructure.dto.web.UserRegisterRequest;
@@ -54,6 +56,7 @@ public class UserRestController {
             case PLAYER -> registerPlayer(request);
             case COACH -> registerCoach(request);
             case REFEREE -> registerReferee(request);
+            case ORGANIZER -> registerOrganizer(request);
         };
         return new UserRegisterResponse(result.getId(), result.getUsername());
     }
@@ -86,6 +89,17 @@ public class UserRestController {
                 referee.getQualificationLevel(), referee.getRefereeSince()
         );
         return inPort.registerReferee(new RefereeRegistrationCommand(
+                request.getUsername(), request.getPassword(), request.getFullName(),
+                request.getEmail(), request.getGender(), profile
+        ));
+    }
+
+    private UserRegisterResult registerOrganizer(UserRegisterRequest request) {
+        var organizer = request.getOrganizer();
+        var profile = new OrganizerProfile(
+                organizer.getContactEmail(), organizer.getContactPhone()
+        );
+        return inPort.registerOrganizer(new OrganizerRegistrationCommand(
                 request.getUsername(), request.getPassword(), request.getFullName(),
                 request.getEmail(), request.getGender(), profile
         ));

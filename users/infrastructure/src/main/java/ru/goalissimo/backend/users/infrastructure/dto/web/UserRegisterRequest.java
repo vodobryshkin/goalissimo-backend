@@ -77,6 +77,12 @@ public class UserRegisterRequest {
     private RefereeProfileRequest referee;
 
     /**
+     * Данные профиля организатора.
+     */
+    @Valid
+    private OrganizerProfileRequest organizer;
+
+    /**
      * Создаёт запрос на базовую регистрацию.
      *
      * @param username логин
@@ -94,7 +100,9 @@ public class UserRegisterRequest {
      */
     @AssertTrue(message = "INVALID_REGISTRATION_PROFILE")
     public boolean isRoleProfileValid() {
-        long profileCount = Stream.of(player, coach, referee).filter(Objects::nonNull).count();
+        long profileCount = Stream.of(player, coach, referee, organizer)
+                .filter(Objects::nonNull)
+                .count();
         if (requestedRole == null) {
             return profileCount == 0 && fullName == null && email == null && gender == null;
         }
@@ -102,6 +110,7 @@ public class UserRegisterRequest {
             case PLAYER -> player;
             case COACH -> coach;
             case REFEREE -> referee;
+            case ORGANIZER -> organizer;
         };
         return profileCount == 1 && selectedProfile != null && StringUtils.hasText(fullName)
                 && StringUtils.hasText(email) && gender != null;
@@ -113,6 +122,7 @@ public class UserRegisterRequest {
     public enum RequestedRole {
         PLAYER,
         COACH,
-        REFEREE
+        REFEREE,
+        ORGANIZER
     }
 }

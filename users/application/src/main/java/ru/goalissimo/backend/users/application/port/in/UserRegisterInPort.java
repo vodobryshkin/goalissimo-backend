@@ -1,6 +1,7 @@
 package ru.goalissimo.backend.users.application.port.in;
 
 import ru.goalissimo.backend.users.application.dto.CoachRegistrationCommand;
+import ru.goalissimo.backend.users.application.dto.OrganizerRegistrationCommand;
 import ru.goalissimo.backend.users.application.dto.PlayerRegistrationCommand;
 import ru.goalissimo.backend.users.application.dto.RefereeRegistrationCommand;
 import ru.goalissimo.backend.users.application.dto.UserRegisterResult;
@@ -54,4 +55,14 @@ public interface UserRegisterInPort {
      * @throws UserNameAlreadyExist если логин уже занят
      */
     UserRegisterResult registerReferee(RefereeRegistrationCommand command);
+
+    /**
+     * Регистрирует учётную запись с профилем организатора и базовой ролью.
+     *
+     * @param command данные учётной записи и профиля
+     * @return идентификатор и логин сохранённого организатора
+     * @throws UserEmailAlreadyExists если адрес уже занят
+     * @throws UserNameAlreadyExist если логин уже занят
+     */
+    UserRegisterResult registerOrganizer(OrganizerRegistrationCommand command);
 }
