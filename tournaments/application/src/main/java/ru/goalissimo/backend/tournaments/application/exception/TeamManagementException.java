@@ -37,6 +37,16 @@ public final class TeamManagementException extends RuntimeException {
         /**
          * У пользователя отсутствует профиль тренера.
          */
-        COACH_NOT_FOUND
+        COACH_NOT_FOUND,
+
+        /**
+         * Пользователь не является подтверждённым тренером команды.
+         */
+        TEAM_COACH_REQUIRED,
+
+        /**
+         * Указанный футболист отсутствует.
+         */
+        PLAYER_NOT_FOUND
     }
 }
