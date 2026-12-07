@@ -11,11 +11,13 @@ import ru.goalissimo.backend.tournaments.application.port.out.RemoveTournamentTe
 import ru.goalissimo.backend.tournaments.application.port.out.SaveTournamentOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.SubmitTournamentApplicationOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TournamentDrawOutPort;
+import ru.goalissimo.backend.tournaments.application.port.out.TournamentStadiumsOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TournamentTeamsOutPort;
 import ru.goalissimo.backend.tournaments.application.usecase.CreateTournamentUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.RemoveTournamentTeamUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.SubmitTournamentApplicationUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.TournamentDrawUseCase;
+import ru.goalissimo.backend.tournaments.application.usecase.TournamentStadiumsUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.TournamentTeamsUseCase;
 import ru.goalissimo.backend.tournaments.domain.service.DrawAlgorithm;
 
@@ -88,5 +90,22 @@ public class TournamentConfiguration {
         var algorithm = new DrawAlgorithm(new SecureRandom());
         return new TransactionalTournamentDraw(
                 new TournamentDrawUseCase(organizers, teams, draws, algorithm));
+    }
+
+    /**
+     * Создаёт входные порты управления стадионами и чтения доступности для расписания.
+     *
+     * @param organizers поиск профиля организатора
+     * @param teams чтение и блокировка турнира
+     * @param stadiums хранение реквизитов стадионов и окон доступности
+     * @return сценарии управления стадионами и чтения доступности
+     */
+    @Bean
+    public TransactionalTournamentStadiums tournamentStadiums(
+            FindOrganizerOutPort organizers, TournamentTeamsOutPort teams,
+            TournamentStadiumsOutPort stadiums
+    ) {
+        return new TransactionalTournamentStadiums(
+                new TournamentStadiumsUseCase(organizers, teams, stadiums));
     }
 }

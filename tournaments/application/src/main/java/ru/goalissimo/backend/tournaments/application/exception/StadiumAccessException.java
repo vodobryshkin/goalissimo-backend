@@ -20,7 +20,17 @@ public final class StadiumAccessException extends RuntimeException {
      * @param reason причина отказа
      */
     public StadiumAccessException(Reason reason) {
-        super(reason.name());
+        this(reason, null);
+    }
+
+    /**
+     * Создаёт исключение с причиной отказа и исходной ошибкой.
+     *
+     * @param reason причина отказа
+     * @param cause исходная ошибка
+     */
+    public StadiumAccessException(Reason reason, Throwable cause) {
+        super(reason.name(), cause);
         this.reason = reason;
     }
 
