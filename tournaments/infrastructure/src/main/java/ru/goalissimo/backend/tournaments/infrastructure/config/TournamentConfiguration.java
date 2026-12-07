@@ -5,21 +5,27 @@ import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import ru.goalissimo.backend.tournaments.application.port.in.CreateTournamentInPort;
+import ru.goalissimo.backend.tournaments.application.port.in.FindConfirmedTournamentDrawInPort;
+import ru.goalissimo.backend.tournaments.application.port.in.FindTournamentStadiumsInPort;
 import ru.goalissimo.backend.tournaments.application.port.in.SubmitTournamentApplicationInPort;
+import ru.goalissimo.backend.tournaments.application.port.in.TournamentScheduleInPort;
 import ru.goalissimo.backend.tournaments.application.port.out.FindOrganizerOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.RemoveTournamentTeamOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.SaveTournamentOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.SubmitTournamentApplicationOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TournamentDrawOutPort;
+import ru.goalissimo.backend.tournaments.application.port.out.TournamentScheduleOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TournamentStadiumsOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TournamentTeamsOutPort;
 import ru.goalissimo.backend.tournaments.application.usecase.CreateTournamentUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.RemoveTournamentTeamUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.SubmitTournamentApplicationUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.TournamentDrawUseCase;
+import ru.goalissimo.backend.tournaments.application.usecase.TournamentScheduleUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.TournamentStadiumsUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.TournamentTeamsUseCase;
 import ru.goalissimo.backend.tournaments.domain.service.DrawAlgorithm;
+import ru.goalissimo.backend.tournaments.domain.service.SchedulePlanner;
 
 /**
  * Подключает прикладные сценарии турниров к адаптерам.
@@ -107,5 +113,26 @@ public class TournamentConfiguration {
     ) {
         return new TransactionalTournamentStadiums(
                 new TournamentStadiumsUseCase(organizers, teams, stadiums));
+    }
+
+    /**
+     * Создаёт транзакционные сценарии расписания турнира.
+     *
+     * @param organizers поиск профиля организатора
+     * @param teams чтение и блокировка турнира
+     * @param draws чтение утверждённой жеребьёвки
+     * @param stadiums чтение доступности площадок
+     * @param matches хранение расписания и блокировка ресурсов
+     * @return входной порт генерации и чтения расписания
+     */
+    @Bean
+    public TournamentScheduleInPort tournamentSchedule(
+            FindOrganizerOutPort organizers, TournamentTeamsOutPort teams,
+            FindConfirmedTournamentDrawInPort draws, FindTournamentStadiumsInPort stadiums,
+            TournamentScheduleOutPort matches
+    ) {
+        return new TransactionalTournamentSchedule(
+                new TournamentScheduleUseCase(organizers, teams, draws, stadiums, matches,
+                        new SchedulePlanner()));
     }
 }
