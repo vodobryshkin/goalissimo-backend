@@ -393,6 +393,42 @@ tasks.named("smartDocOpenApi") {
             field["items"] = teamSchema
         }
 
+        val teamApplicationsPath = "/api/v1/tournaments/{tournamentId}/team-applications"
+        @Suppress("UNCHECKED_CAST")
+        val submitApplication = (paths[teamApplicationsPath] as Map<*, *>)["post"] as MutableMap<String, Any>
+        submitApplication["security"] = listOf(mapOf("bearerAuth" to emptyList<String>()))
+        val positiveId = idSchema + ("minimum" to 1)
+        @Suppress("UNCHECKED_CAST")
+        val applicationParameters = submitApplication["parameters"] as List<MutableMap<String, Any>>
+        applicationParameters.single()["schema"] = positiveId
+        applicationParameters.single()["example"] = 1
+
+        @Suppress("UNCHECKED_CAST")
+        val applicationBody = submitApplication["requestBody"] as MutableMap<String, Any>
+        applicationBody["required"] = true
+        media(applicationBody).remove("examples")
+        val applicationRequest = media(applicationBody)["schema"] as Map<*, *>
+        definition(applicationRequest)["required"] = listOf("teamId")
+        model(applicationRequest)["teamId"] = positiveId
+
+        @Suppress("UNCHECKED_CAST")
+        val applicationResponses = submitApplication["responses"] as MutableMap<String, Any>
+        @Suppress("UNCHECKED_CAST")
+        val applicationSuccess = applicationResponses.getValue("200") as MutableMap<String, Any>
+        applicationSuccess["description"] = "Заявка зарегистрирована. При повторе возвращается та же заявка"
+        useJsonContent(applicationSuccess)
+        media(applicationSuccess).remove("examples")
+        val applicationResult = media(applicationSuccess)["schema"] as Map<*, *>
+        val applicationFields = listOf("id", "tournamentId", "teamId")
+        definition(applicationResult)["required"] = applicationFields
+        applicationFields.forEach { model(applicationResult)[it] = positiveId }
+        applicationResponses["400"] = problemResponse("Некорректный путь или тело запроса")
+        applicationResponses["401"] = tournamentResponses.getValue("401")
+        applicationResponses["403"] = problemResponse(
+            "Требуется ROLE_COACH. При отсутствии связи с командой ответ содержит TEAM_APPLICATION_FORBIDDEN"
+        )
+        applicationResponses["404"] = problemResponse("Турнир отсутствует")
+
         @Suppress("UNCHECKED_CAST")
         val securityComponents = components as MutableMap<String, Any>
         securityComponents["securitySchemes"] = mapOf("bearerAuth" to mapOf(

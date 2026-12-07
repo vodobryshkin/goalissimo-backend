@@ -1,17 +1,23 @@
 package ru.goalissimo.backend;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.catchThrowable;
-
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -20,16 +26,24 @@ import ru.goalissimo.backend.tournaments.application.exception.TournamentApplica
 import ru.goalissimo.backend.tournaments.application.exception.TournamentNotFoundException;
 import ru.goalissimo.backend.tournaments.application.port.in.SubmitTournamentApplicationInPort;
 import ru.goalissimo.backend.tournaments.application.port.in.TournamentTeamsInPort;
+import ru.goalissimo.backend.users.application.dto.UserLoginResult;
+import ru.goalissimo.backend.users.domain.model.UserRole;
+import ru.goalissimo.backend.users.infrastructure.adapter.out.JwtAccessTokenIssuer;
 
 // Проверяем ответ сценария и записи в PostgreSQL независимо друг от друга.
 @Testcontainers
 @SpringBootTest
+@AutoConfigureMockMvc
 @SuppressWarnings("PMD.UnitTestContainsTooManyAsserts")
 class TournamentTeamApplicationPostgresTests {
 
     private static final String TOURNAMENT_ID = "tournamentId";
     private static final String TEAM_ID = "teamId";
     private static final String COACH_ID = "coachId";
+    private static final String ERROR_DETAIL = "$.detail";
+    private static final String INVALID_REQUEST = "INVALID_TOURNAMENT_APPLICATION_REQUEST";
+    private static final String REQUEST_BODY = "{\"teamId\":%d}";
+    private static final String AUTHORIZATION = "Authorization";
 
     @Container
     @ServiceConnection
@@ -38,14 +52,19 @@ class TournamentTeamApplicationPostgresTests {
     private final JdbcClient jdbc;
     private final SubmitTournamentApplicationInPort applications;
     private final TournamentTeamsInPort teams;
+    private final MockMvc mvc;
+    private final JwtAccessTokenIssuer issuer;
 
     @Autowired
     TournamentTeamApplicationPostgresTests(
-            JdbcClient jdbc, SubmitTournamentApplicationInPort applications, TournamentTeamsInPort teams
+            JdbcClient jdbc, SubmitTournamentApplicationInPort applications, TournamentTeamsInPort teams,
+            MockMvc mvc, JwtAccessTokenIssuer issuer
     ) {
         this.jdbc = jdbc;
         this.applications = applications;
         this.teams = teams;
+        this.mvc = mvc;
+        this.issuer = issuer;
     }
 
     @Test
@@ -60,11 +79,11 @@ class TournamentTeamApplicationPostgresTests {
         boolean participatedAfterSubmission = participates(tournamentId, teamId);
         var roster = teams.add(organizer, tournamentId, teamId);
 
-        assertThat(application.getTournamentId()).isEqualTo(tournamentId);
-        assertThat(application.getTeamId()).isEqualTo(teamId);
-        assertThat(applicationIds(tournamentId, teamId)).containsExactly(application.getId());
-        assertThat(participatedAfterSubmission).isFalse();
-        assertThat(roster).extracting(TournamentTeam::getId).containsExactly(teamId);
+        Assertions.assertThat(application.getTournamentId()).isEqualTo(tournamentId);
+        Assertions.assertThat(application.getTeamId()).isEqualTo(teamId);
+        Assertions.assertThat(applicationIds(tournamentId, teamId)).containsExactly(application.getId());
+        Assertions.assertThat(participatedAfterSubmission).isFalse();
+        Assertions.assertThat(roster).extracting(TournamentTeam::getId).containsExactly(teamId);
     }
 
     @Test
@@ -77,8 +96,8 @@ class TournamentTeamApplicationPostgresTests {
 
         var retry = applications.submit(coachUserId, tournamentId, teamId);
 
-        assertThat(retry).isEqualTo(application);
-        assertThat(applicationIds(tournamentId, teamId)).containsExactly(application.getId());
+        Assertions.assertThat(retry).isEqualTo(application);
+        Assertions.assertThat(applicationIds(tournamentId, teamId)).containsExactly(application.getId());
     }
 
     @Test
@@ -104,8 +123,8 @@ class TournamentTeamApplicationPostgresTests {
             var secondApplication = second.get(20, TimeUnit.SECONDS);
 
             // Assert
-            assertThat(secondApplication).isEqualTo(firstApplication);
-            assertThat(applicationIds(tournamentId, teamId)).containsExactly(firstApplication.getId());
+            Assertions.assertThat(secondApplication).isEqualTo(firstApplication);
+            Assertions.assertThat(applicationIds(tournamentId, teamId)).containsExactly(firstApplication.getId());
         }
     }
 
@@ -116,10 +135,10 @@ class TournamentTeamApplicationPostgresTests {
         confirmCoach(coachProfile(coachUserId), teamId);
         long missingTournament = Long.MAX_VALUE;
 
-        var failure = catchThrowable(() -> applications.submit(coachUserId, missingTournament, teamId));
+        var failure = Assertions.catchThrowable(() -> applications.submit(coachUserId, missingTournament, teamId));
 
-        assertThat(failure).isExactlyInstanceOf(TournamentNotFoundException.class);
-        assertThat(applicationIds(missingTournament, teamId)).isEmpty();
+        Assertions.assertThat(failure).isExactlyInstanceOf(TournamentNotFoundException.class);
+        Assertions.assertThat(applicationIds(missingTournament, teamId)).isEmpty();
     }
 
     @Test
@@ -132,10 +151,100 @@ class TournamentTeamApplicationPostgresTests {
         jdbc.sql("INSERT INTO coach_team_requests (coach_id, team_id) VALUES (:coachId, :teamId)")
                 .param(COACH_ID, coachId).param(TEAM_ID, pendingTeam).update();
 
-        var failure = catchThrowable(() -> applications.submit(coachUserId, tournamentId, pendingTeam));
+        var failure = Assertions.catchThrowable(() -> applications.submit(coachUserId, tournamentId, pendingTeam));
 
-        assertThat(failure).isExactlyInstanceOf(TournamentApplicationForbiddenException.class);
-        assertThat(applicationIds(tournamentId, pendingTeam)).isEmpty();
+        Assertions.assertThat(failure).isExactlyInstanceOf(TournamentApplicationForbiddenException.class);
+        Assertions.assertThat(applicationIds(tournamentId, pendingTeam)).isEmpty();
+    }
+
+    @Test
+    void http_registers_the_application_and_returns_the_same_id_on_retry() throws Exception {
+        long tournamentId = tournament(organizer("entry-http-organizer"));
+        long coachUserId = user("entry-http-coach");
+        long teamId = team("Команда тренера");
+        confirmCoach(coachProfile(coachUserId), teamId);
+        var request = submission(tournamentId, REQUEST_BODY.formatted(teamId))
+                .header(AUTHORIZATION, bearer(coachUserId, UserRole.ROLE_COACH));
+
+        var first = mvc.perform(request);
+        final var retry = mvc.perform(request);
+
+        first.andExpect(MockMvcResultMatchers.status().isOk());
+        var ids = applicationIds(tournamentId, teamId);
+        Assertions.assertThat(ids).hasSize(1);
+        first.andExpect(MockMvcResultMatchers.jsonPath("$.id").value(ids.getFirst()))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.tournamentId").value(tournamentId))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.teamId").value(teamId));
+        retry.andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.content().json(first.andReturn().getResponse().getContentAsString()));
+        Assertions.assertThat(participates(tournamentId, teamId)).isFalse();
+    }
+
+    @Test
+    void http_requires_authentication_and_the_coach_role() throws Exception {
+        long tournamentId = tournament(organizer("entry-http-access-organizer"));
+        long coachUserId = user("entry-http-access-coach");
+        long teamId = team("Команда для проверки доступа");
+        confirmCoach(coachProfile(coachUserId), teamId);
+        var request = submission(tournamentId, REQUEST_BODY.formatted(teamId));
+
+        var anonymous = mvc.perform(request);
+        var withoutRole = mvc.perform(request.header(AUTHORIZATION,
+                bearer(coachUserId, UserRole.ROLE_USER)));
+
+        anonymous.andExpect(MockMvcResultMatchers.status().isUnauthorized());
+        withoutRole.andExpect(MockMvcResultMatchers.status().isForbidden());
+        Assertions.assertThat(applicationIds(tournamentId, teamId)).isEmpty();
+    }
+
+    @Test
+    void http_rejects_an_unconfirmed_coach_and_a_missing_tournament() throws Exception {
+        long tournamentId = tournament(organizer("entry-http-lookup-organizer"));
+        long coachUserId = user("entry-http-lookup-coach");
+        long ownTeamId = team("Своя команда");
+        long otherTeamId = team("Чужая команда");
+        confirmCoach(coachProfile(coachUserId), ownTeamId);
+        String auth = bearer(coachUserId, UserRole.ROLE_COACH);
+
+        var forbidden = mvc.perform(submission(tournamentId, REQUEST_BODY.formatted(otherTeamId))
+                .header(AUTHORIZATION, auth));
+        var missing = mvc.perform(submission(Long.MAX_VALUE, REQUEST_BODY.formatted(ownTeamId))
+                .header(AUTHORIZATION, auth));
+
+        forbidden.andExpect(MockMvcResultMatchers.status().isForbidden())
+                .andExpect(MockMvcResultMatchers.jsonPath(ERROR_DETAIL).value("TEAM_APPLICATION_FORBIDDEN"));
+        missing.andExpect(MockMvcResultMatchers.status().isNotFound())
+                .andExpect(MockMvcResultMatchers.jsonPath(ERROR_DETAIL).value("TOURNAMENT_NOT_FOUND"));
+        Assertions.assertThat(applicationIds(tournamentId, otherTeamId)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "zero-tournament-id, 0, {\"teamId\":1}",
+        "invalid-tournament-id, bad-id, {\"teamId\":1}",
+        "missing-team-id, 1, {}",
+        "zero-team-id, 1, {\"teamId\":0}",
+        "malformed-body, 1, {"
+    })
+    void http_rejects_invalid_tournament_and_team_ids_or_malformed_body(
+            String scenario, String tournamentId, String body
+    ) throws Exception {
+        String auth = bearer(user("entry-http-" + scenario), UserRole.ROLE_COACH);
+
+        var response = mvc.perform(submission(tournamentId, body).header(AUTHORIZATION, auth));
+
+        Assertions.assertThat(response.andReturn().getResponse().getStatus()).isEqualTo(400);
+        response.andExpect(MockMvcResultMatchers.content().contentType("application/problem+json"))
+                .andExpect(MockMvcResultMatchers.jsonPath(ERROR_DETAIL).value(INVALID_REQUEST));
+    }
+
+    private MockHttpServletRequestBuilder submission(Object tournamentId, String body) {
+        return MockMvcRequestBuilders.post("/api/v1/tournaments/{tournamentId}/team-applications", tournamentId)
+                .contentType("application/json").content(body);
+    }
+
+    private String bearer(long userId, UserRole role) {
+        return "Bearer " + issuer.issue(new UserLoginResult(userId, "application-test", Set.of(role)));
     }
 
     private long user(String username) {
