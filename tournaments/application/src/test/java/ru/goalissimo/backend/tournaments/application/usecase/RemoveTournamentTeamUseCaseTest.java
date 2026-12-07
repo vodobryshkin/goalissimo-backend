@@ -56,6 +56,7 @@ class RemoveTournamentTeamUseCaseTest {
 
         var order = Mockito.inOrder(teams, removals);
         order.verify(teams).findTournamentForUpdate(TOURNAMENT_ID);
+        order.verify(teams).isDrawConfirmed(TOURNAMENT_ID);
         order.verify(removals).removeParticipant(TOURNAMENT_ID, REMOVED_TEAM_ID);
         order.verify(teams).findParticipants(TOURNAMENT_ID);
         assertThat(result).containsExactlyElementsOf(updated);
@@ -71,6 +72,7 @@ class RemoveTournamentTeamUseCaseTest {
         assertThat(failure).isExactlyInstanceOf(TournamentTeamNotParticipatingException.class)
                 .hasMessage("TEAM_NOT_IN_TOURNAMENT");
         Mockito.verify(teams).findTournamentForUpdate(TOURNAMENT_ID);
+        Mockito.verify(teams).isDrawConfirmed(TOURNAMENT_ID);
         Mockito.verifyNoMoreInteractions(teams);
     }
 

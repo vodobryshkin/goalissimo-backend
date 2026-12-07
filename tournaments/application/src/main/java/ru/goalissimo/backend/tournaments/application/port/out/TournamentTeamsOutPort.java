@@ -30,6 +30,14 @@ public interface TournamentTeamsOutPort {
     Optional<Tournament> findTournamentForUpdate(long tournamentId);
 
     /**
+     * Проверяет, утверждена ли жеребьёвка для состава турнира.
+     *
+     * @param tournamentId идентификатор турнира
+     * @return признак утверждения жеребьёвки
+     */
+    boolean isDrawConfirmed(long tournamentId);
+
+    /**
      * Возвращает состав турнира и остальные команды одним согласованным чтением.
      *
      * @param tournamentId идентификатор турнира
