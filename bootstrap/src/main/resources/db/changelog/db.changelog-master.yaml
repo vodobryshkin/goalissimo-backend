@@ -29,3 +29,6 @@ databaseChangeLog:
   - include:
       file: 010-create-teams-tournaments.sql
       relativeToChangelogFile: true
+  - include:
+      file: 011-create-tournament-team-applications.sql
+      relativeToChangelogFile: true

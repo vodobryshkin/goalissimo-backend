@@ -4,12 +4,15 @@ import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import ru.goalissimo.backend.tournaments.application.port.in.CreateTournamentInPort;
+import ru.goalissimo.backend.tournaments.application.port.in.SubmitTournamentApplicationInPort;
 import ru.goalissimo.backend.tournaments.application.port.out.FindOrganizerOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.RemoveTournamentTeamOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.SaveTournamentOutPort;
+import ru.goalissimo.backend.tournaments.application.port.out.SubmitTournamentApplicationOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TournamentTeamsOutPort;
 import ru.goalissimo.backend.tournaments.application.usecase.CreateTournamentUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.RemoveTournamentTeamUseCase;
+import ru.goalissimo.backend.tournaments.application.usecase.SubmitTournamentApplicationUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.TournamentTeamsUseCase;
 
 /**
@@ -49,5 +52,19 @@ public class TournamentConfiguration {
         var teamsUseCase = new TournamentTeamsUseCase(organizers, teams, clock);
         var removalUseCase = new RemoveTournamentTeamUseCase(organizers, teams, removals, clock);
         return new TransactionalTournamentTeams(teamsUseCase, removalUseCase);
+    }
+
+    /**
+     * Создаёт входной порт подачи заявки в транзакции.
+     *
+     * @param applications проверки и сохранение заявок
+     * @return сценарий подачи заявки на участие
+     */
+    @Bean
+    public SubmitTournamentApplicationInPort submitTournamentApplication(
+            SubmitTournamentApplicationOutPort applications
+    ) {
+        var useCase = new SubmitTournamentApplicationUseCase(applications);
+        return new TransactionalTournamentApplication(useCase);
     }
 }
