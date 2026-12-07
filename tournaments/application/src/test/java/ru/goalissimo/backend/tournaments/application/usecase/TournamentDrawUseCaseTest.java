@@ -3,6 +3,7 @@ package ru.goalissimo.backend.tournaments.application.usecase;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -110,6 +111,35 @@ class TournamentDrawUseCaseTest {
         assertThatThrownBy(() -> useCase.start(20, TOURNAMENT, Map.of()))
                 .isInstanceOf(TournamentOrganizerMismatchException.class);
         verifyNoInteractions(draws);
+    }
+
+    @Test
+    void redraw_replaces_the_draft_id_and_refuses_the_old_confirmation() {
+        var first = snapshot(DrawPhase.DRAFT, LAYOUT);
+        var ratings = Map.of(1L, 40, 2L, 30, 3L, 20, 4L, 10);
+        when(draws.rosterRevision(TOURNAMENT)).thenReturn(REVISION);
+        when(draws.find(TOURNAMENT)).thenReturn(Optional.of(first));
+        when(draws.replace(TOURNAMENT, REVISION, DrawPhase.POTS_READY, POTS, null)).thenReturn(20L);
+
+        var replacement = useCase.redraw(OWNER, TOURNAMENT, DRAW_ID, ratings);
+        when(draws.find(TOURNAMENT)).thenReturn(Optional.of(replacement));
+
+        assertThat(replacement.getId()).isEqualTo(20L);
+        assertThat(replacement.getPhase()).isEqualTo(DrawPhase.POTS_READY);
+        assertThatThrownBy(() -> useCase.confirm(OWNER, TOURNAMENT, DRAW_ID))
+                .isInstanceOf(DrawStateException.class).hasMessage("DRAW_STALE");
+    }
+
+    @Test
+    void redraw_refuses_to_overwrite_confirmed_result() {
+        var confirmed = snapshot(DrawPhase.CONFIRMED, LAYOUT);
+        when(draws.find(TOURNAMENT)).thenReturn(Optional.of(confirmed));
+        when(draws.rosterRevision(TOURNAMENT)).thenReturn(REVISION);
+
+        assertThatThrownBy(() -> useCase.redraw(OWNER, TOURNAMENT, DRAW_ID, Map.of()))
+                .isInstanceOf(DrawStateException.class).hasMessage("DRAW_ALREADY_CONFIRMED");
+        assertThat(useCase.findConfirmed(TOURNAMENT)).contains(confirmed);
+        verify(draws, org.mockito.Mockito.never()).update(confirmed);
     }
 
     private static DrawSnapshot snapshot(DrawPhase phase, DrawLayout layout) {

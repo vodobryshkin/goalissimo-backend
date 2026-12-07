@@ -39,6 +39,16 @@ public class TransactionalTournamentDraw
      * {@inheritDoc}
      */
     @Override
+    public DrawSnapshot redraw(
+            long userId, long tournamentId, long drawId, Map<Long, Integer> ratings
+    ) {
+        return draws.redraw(userId, tournamentId, drawId, ratings);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     @Transactional(readOnly = true)
     public DrawSnapshot get(long userId, long tournamentId) {
         return draws.get(userId, tournamentId);

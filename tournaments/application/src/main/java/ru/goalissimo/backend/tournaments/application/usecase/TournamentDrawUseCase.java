@@ -60,15 +60,22 @@ public final class TournamentDrawUseCase
                 || existing.getRosterRevision() == revision)) {
             return existing;
         }
-        var ids = participantIds(tournamentId);
-        if (ratings.isEmpty()) {
-            var layout = algorithm.draw(tournament, ids, List.of());
-            long id = draws.replace(tournamentId, revision, DrawPhase.DRAFT, List.of(), layout);
-            return new DrawSnapshot(id, tournamentId, revision, DrawPhase.DRAFT, List.of(), layout);
+        return prepare(tournamentId, tournament, revision, ratings);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public DrawSnapshot redraw(
+            long userId, long tournamentId, long drawId, Map<Long, Integer> ratings
+    ) {
+        var tournament = ownedTournament(userId, tournamentId, true);
+        var current = upToDate(tournamentId, drawId);
+        if (current.getPhase() == DrawPhase.CONFIRMED) {
+            throw new DrawStateException(Reason.DRAW_ALREADY_CONFIRMED);
         }
-        var pots = algorithm.preparePots(tournament, ids, ratings);
-        long id = draws.replace(tournamentId, revision, DrawPhase.POTS_READY, pots, null);
-        return new DrawSnapshot(id, tournamentId, revision, DrawPhase.POTS_READY, pots, null);
+        return prepare(tournamentId, tournament, current.getRosterRevision(), ratings);
     }
 
     /**
@@ -117,6 +124,20 @@ public final class TournamentDrawUseCase
     @Override
     public Optional<DrawSnapshot> findConfirmed(long tournamentId) {
         return draws.find(tournamentId).filter(draw -> draw.getPhase() == DrawPhase.CONFIRMED);
+    }
+
+    private DrawSnapshot prepare(
+            long tournamentId, Tournament tournament, long revision, Map<Long, Integer> ratings
+    ) {
+        var ids = participantIds(tournamentId);
+        if (ratings.isEmpty()) {
+            var layout = algorithm.draw(tournament, ids, List.of());
+            long id = draws.replace(tournamentId, revision, DrawPhase.DRAFT, List.of(), layout);
+            return new DrawSnapshot(id, tournamentId, revision, DrawPhase.DRAFT, List.of(), layout);
+        }
+        var pots = algorithm.preparePots(tournament, ids, ratings);
+        long id = draws.replace(tournamentId, revision, DrawPhase.POTS_READY, pots, null);
+        return new DrawSnapshot(id, tournamentId, revision, DrawPhase.POTS_READY, pots, null);
     }
 
     private DrawSnapshot upToDate(long tournamentId, long drawId) {

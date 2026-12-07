@@ -22,6 +22,18 @@ public interface TournamentDrawInPort {
     DrawSnapshot start(long userId, long tournamentId, Map<Long, Integer> ratings);
 
     /**
+     * Заменяет ещё не подтверждённый черновик новой версией жеребьёвки.
+     *
+     * @param userId учётная запись организатора
+     * @param tournamentId идентификатор турнира
+     * @param drawId идентификатор текущей версии
+     * @param ratings рейтинги всех участников или пустой набор для жеребьёвки без корзин
+     * @return новая версия черновика или корзин
+     * @throws DrawStateException если версия устарела или результат уже подтверждён
+     */
+    DrawSnapshot redraw(long userId, long tournamentId, long drawId, Map<Long, Integer> ratings);
+
+    /**
      * Возвращает последнее состояние жеребьёвки для просмотра организатором.
      *
      * @param userId учётная запись организатора турнира
