@@ -163,10 +163,11 @@ public final class SchedulePlanner {
             Instant start = from;
             for (MatchPlacement booking : bookings) {
                 spend();
-                if (!booking.getStart().isBefore(start.plus(duration))) {
+                Instant end = start.plus(duration);
+                if (!booking.getStart().isBefore(end)) {
                     break;
                 }
-                if (booking.getEnd().isAfter(start)
+                if (booking.overlaps(start, end)
                         && (booking.getStadiumId() == stadium
                             || pair.sharesTeam(booking.getPair()))) {
                     start = booking.getEnd();
