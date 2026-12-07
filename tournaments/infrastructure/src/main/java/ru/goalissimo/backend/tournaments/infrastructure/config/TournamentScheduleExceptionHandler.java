@@ -10,15 +10,19 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import ru.goalissimo.backend.tournaments.application.exception.OrganizerProfileNotFoundException;
 import ru.goalissimo.backend.tournaments.application.exception.ScheduleAccessException;
+import ru.goalissimo.backend.tournaments.application.exception.ScheduleDraftException;
 import ru.goalissimo.backend.tournaments.application.exception.TournamentNotFoundException;
 import ru.goalissimo.backend.tournaments.domain.exception.ScheduleRulesException;
 import ru.goalissimo.backend.tournaments.domain.exception.TournamentOrganizerMismatchException;
 import ru.goalissimo.backend.tournaments.infrastructure.adapter.in.TournamentScheduleController;
+import ru.goalissimo.backend.tournaments.infrastructure.adapter.in.TournamentScheduleDraftController;
 
 /**
  * Преобразует ошибки расписания турнира в HTTP-ответы.
  */
-@RestControllerAdvice(assignableTypes = TournamentScheduleController.class)
+@RestControllerAdvice(assignableTypes = {
+    TournamentScheduleController.class, TournamentScheduleDraftController.class
+})
 public class TournamentScheduleExceptionHandler {
 
     /**
@@ -81,6 +85,19 @@ public class TournamentScheduleExceptionHandler {
     public ProblemDetail unavailableSlot(ScheduleRulesException failure) {
         var status = failure.getReason() == ScheduleRulesException.Reason.INVALID_MATCH_DURATION
                 ? HttpStatus.BAD_REQUEST : HttpStatus.CONFLICT;
+        return ProblemDetail.forStatusAndDetail(status, failure.getMessage());
+    }
+
+    /**
+     * Возвращает 404 при отсутствии данных или 409 при устаревшем черновике.
+     *
+     * @param failure причина отказа
+     * @return ответ с кодом ошибки черновика
+     */
+    @ExceptionHandler(ScheduleDraftException.class)
+    public ProblemDetail unavailableDraft(ScheduleDraftException failure) {
+        var status = failure.getReason() == ScheduleDraftException.Reason.SCHEDULE_DRAFT_STALE
+                ? HttpStatus.CONFLICT : HttpStatus.NOT_FOUND;
         return ProblemDetail.forStatusAndDetail(status, failure.getMessage());
     }
 }

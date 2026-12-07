@@ -77,7 +77,7 @@ public class TournamentScheduleController {
                 .stream().map(TournamentScheduleController::response).toList();
     }
 
-    private static ScheduledMatchResponse response(ScheduledMatch match) {
+    static ScheduledMatchResponse response(ScheduledMatch match) {
         var placement = match.getPlacement();
         var pair = placement.getPair();
         var details = match.getStadium();
