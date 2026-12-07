@@ -589,7 +589,7 @@ tasks.named("smartDocOpenApi") {
         )
 
         @Suppress("UNCHECKED_CAST")
-        fun stadiumRequest(path: String, method: String): Map<*, *> {
+        fun requiredRequestSchema(path: String, method: String): Map<*, *> {
             val operation = (paths[path] as Map<*, *>)[method] as Map<*, *>
             val body = operation["requestBody"] as MutableMap<String, Any>
             body["required"] = true
@@ -600,15 +600,15 @@ tasks.named("smartDocOpenApi") {
         val stadiumText = mapOf("type" to "string", "minLength" to 1, "maxLength" to 255)
         val stadiumCapacity = mapOf("type" to listOf("integer", "null"), "format" to "int32", "minimum" to 0)
         val stadiumDetails = listOf("title", "city", "address")
-        val createStadium = stadiumRequest(stadiumsPath, "post")
-        val updateStadium = stadiumRequest(stadiumPath, "put")
+        val createStadium = requiredRequestSchema(stadiumsPath, "post")
+        val updateStadium = requiredRequestSchema(stadiumPath, "put")
         listOf(createStadium, updateStadium, stadiumResponse).forEach { schema ->
             stadiumDetails.forEach { field -> model(schema)[field] = stadiumText }
             model(schema)["capacity"] = stadiumCapacity
             definition(schema)["required"] = stadiumDetails
         }
 
-        val windowRequest = stadiumRequest(windowsPath, "post")
+        val windowRequest = requiredRequestSchema(windowsPath, "post")
         val windowResponse = (model(stadiumResponse)["windows"] as Map<*, *>)["items"] as Map<*, *>
         listOf(windowRequest, windowResponse).forEach { schema ->
             model(schema)["start"] = mapOf(
@@ -622,6 +622,40 @@ tasks.named("smartDocOpenApi") {
         model(createStadium)["windows"] = mapOf("type" to listOf("array", "null"), "items" to windowRequest)
         model(stadiumResponse)["stadiumId"] = positiveId
         definition(stadiumResponse)["required"] = stadiumDetails + listOf("stadiumId", "windows")
+
+        val schedulePath = "/api/v1/tournaments/{tournamentId}/schedule"
+        val scheduleResult = requireNotNull(teamOperation(
+            schedulePath, "post", "200", "Сохранённые матчи с командами, временем и стадионом",
+            "Требуется ROLE_ORGANIZER и владение турниром", missingTournament,
+            "409" to ("SCHEDULE_DRAW_REQUIRED без жеребьёвки, SCHEDULE_CONFLICT при нехватке времени " +
+                "или SCHEDULE_SEARCH_LIMIT при исчерпании бюджета поиска")
+        ))
+        teamOperation(
+            schedulePath, "get", "200", "Актуальное расписание. До генерации список пуст",
+            "Требуется владелец турнира или игрок либо тренер команды турнира", missingTournament
+        )
+
+        val scheduleRequest = requiredRequestSchema(schedulePath, "post")
+        definition(scheduleRequest)["required"] = listOf("durationMinutes")
+        model(scheduleRequest)["durationMinutes"] = mapOf(
+            "type" to "integer", "format" to "int32", "minimum" to 1,
+            "description" to "Продолжительность матча в минутах"
+        )
+
+        val matchSchema = scheduleResult["items"] as Map<*, *>
+        val matchFields = model(matchSchema)
+        listOf("firstTeam", "secondTeam").forEach { field ->
+            val scheduledTeam = matchFields.getValue(field) as Map<*, *>
+            definition(scheduledTeam)["required"] = listOf("id", "title")
+            model(scheduledTeam)["id"] = positiveId
+        }
+        val scheduledStadium = matchFields.getValue("stadium") as Map<*, *>
+        definition(scheduledStadium)["required"] = listOf("id", "title", "city", "address")
+        model(scheduledStadium)["id"] = positiveId
+        matchFields["id"] = positiveId
+        matchFields["start"] = mapOf("type" to "string", "format" to "date-time", "description" to "Начало в UTC")
+        matchFields["end"] = mapOf("type" to "string", "format" to "date-time", "description" to "Окончание в UTC")
+        definition(matchSchema)["required"] = listOf("id", "firstTeam", "secondTeam", "stadium", "start", "end")
 
         @Suppress("UNCHECKED_CAST")
         val securityComponents = components as MutableMap<String, Any>
