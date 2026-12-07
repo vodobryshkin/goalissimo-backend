@@ -429,6 +429,62 @@ tasks.named("smartDocOpenApi") {
         )
         applicationResponses["404"] = problemResponse("Турнир отсутствует")
 
+        fun teamOperation(
+            path: String, method: String, successCode: String, description: String,
+            forbidden: String, vararg errors: Pair<String, String>
+        ): Map<*, *>? {
+            @Suppress("UNCHECKED_CAST")
+            val operation = (paths[path] as Map<*, *>)[method] as MutableMap<String, Any>
+            operation["security"] = listOf(mapOf("bearerAuth" to emptyList<String>()))
+            @Suppress("UNCHECKED_CAST")
+            val parameters = operation["parameters"] as? List<MutableMap<String, Any>>
+            parameters.orEmpty().forEach { parameter ->
+                parameter["schema"] = positiveId
+                parameter["example"] = 1
+            }
+            @Suppress("UNCHECKED_CAST")
+            val responses = operation["responses"] as MutableMap<String, Any>
+            @Suppress("UNCHECKED_CAST")
+            val generated = (responses.remove("200") ?: responses.getValue(successCode)) as MutableMap<String, Any>
+            responses["400"] = problemResponse("Некорректный путь или тело запроса")
+            responses["401"] = tournamentResponses.getValue("401")
+            responses["403"] = problemResponse(forbidden)
+            errors.forEach { (status, message) -> responses[status] = problemResponse(message) }
+            if (successCode == "204") {
+                responses[successCode] = mapOf("description" to description)
+                return null
+            }
+            useJsonContent(generated)
+            generated["description"] = description
+            media(generated).remove("examples")
+            responses[successCode] = generated
+            return media(generated)["schema"] as Map<*, *>
+        }
+
+        val teamCatalog = "/api/v1/teams"
+        val organizerRequired = "Требуется ROLE_ORGANIZER и профиль организатора"
+        val createdTeam = requireNotNull(teamOperation(teamCatalog, "post", "201", "Команда создана", organizerRequired))
+        model(createdTeam)["id"] = positiveId
+        definition(createdTeam)["required"] = listOf("id", "title")
+        @Suppress("UNCHECKED_CAST")
+        val createTeam = (paths[teamCatalog] as Map<*, *>)["post"] as Map<*, *>
+        @Suppress("UNCHECKED_CAST")
+        val createTeamBody = createTeam["requestBody"] as MutableMap<String, Any>
+        createTeamBody["required"] = true
+        media(createTeamBody).remove("examples")
+        val teamRequest = media(createTeamBody)["schema"] as Map<*, *>
+        definition(teamRequest)["required"] = listOf("title")
+        model(teamRequest).putAll(mapOf(
+            "title" to mapOf("type" to "string", "minLength" to 1, "maxLength" to 255),
+            "description" to mapOf("type" to listOf("string", "null"), "maxLength" to 255),
+            "logoLink" to mapOf("type" to listOf("string", "null"), "maxLength" to 255)
+        ))
+        teamOperation(
+            "$teamCatalog/{teamId}/coaches/{coachUserId}", "put", "204",
+            "Связь тренера с командой подтверждена", organizerRequired,
+            "404" to "Команда или профиль тренера отсутствуют"
+        )
+
         @Suppress("UNCHECKED_CAST")
         val securityComponents = components as MutableMap<String, Any>
         securityComponents["securitySchemes"] = mapOf("bearerAuth" to mapOf(
