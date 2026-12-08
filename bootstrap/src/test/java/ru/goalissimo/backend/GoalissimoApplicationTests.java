@@ -39,6 +39,7 @@ import ru.goalissimo.backend.users.domain.model.UserRole;
 @AutoConfigureMockMvc
 class GoalissimoApplicationTests {
 
+    private static final String AUTHORITY_TITLE = "authority_title";
     private static final String REGISTER_URL = "/api/v1/users/register";
     private static final String PASSWORD = "test-password";
 
@@ -105,7 +106,7 @@ class GoalissimoApplicationTests {
                 .query(String.class)
                 .list();
 
-        assertThat(roles).containsExactly("ROLE_USER");
+        assertThat(roles).containsExactly(UserRole.ROLE_USER.name());
     }
 
     @Test
@@ -138,7 +139,7 @@ class GoalissimoApplicationTests {
                 .containsEntry("height_meters", "1.82")
                 .containsEntry("weight_kilograms", "76.5")
                 .containsEntry("handedness", "LEFT")
-                .containsEntry("authority_title", "ROLE_USER");
+                .containsEntry(AUTHORITY_TITLE, UserRole.ROLE_USER.name());
     }
 
     @Test
@@ -166,6 +167,179 @@ class GoalissimoApplicationTests {
                 + "\"requestedRole\":\"PLAYER\"}";
         var response = mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andReturn().getResponse();
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+    }
+
+    @Test
+    void coach_registration_saves_profile_and_requested_team_without_activating_membership() throws Exception {
+        Long teamId = jdbc.sql("insert into teams (title) values ('Новая команда') returning team_id")
+                .query(Long.class).single();
+        mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(coachRequest("new-coach", teamId)))
+                .andExpect(status().isCreated());
+
+        var coach = jdbc.sql(
+                    """
+                    select c.coach_qualification_level, cast(c.coaches_since as text) as coaches_since,
+                           r.team_id, a.authority_title, tc.team_id as active_team_id
+                    from users u join coaches c on c.user_id = u.user_id
+                    join coach_team_requests r on r.coach_id = c.coach_id
+                    join authorities a on a.user_id = u.user_id
+                    left join teams_coaches tc on tc.coach_id = c.coach_id
+                    where u.username = 'new-coach'
+                    """)
+                .query().singleRow();
+
+        assertThat(coach).containsEntry("coach_qualification_level", "UEFA_C")
+                .containsEntry("coaches_since", "2020-02-01")
+                .containsEntry("team_id", teamId)
+                .containsEntry(AUTHORITY_TITLE, UserRole.ROLE_USER.name())
+                .containsEntry("active_team_id", null);
+    }
+
+    @Test
+    void coach_registration_returns_not_found_for_unknown_team_and_rolls_back_account() throws Exception {
+        String body = coachRequest("unknown-team-coach", Long.MAX_VALUE);
+        mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("TEAM_NOT_FOUND"));
+
+        Integer accounts = jdbc.sql("select count(*) from users where username = 'unknown-team-coach'")
+                .query(Integer.class).single();
+        assertThat(accounts).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        ",\"coach\":{\"qualificationLevel\":\"UEFA_C\"}",
+        ",\"coach\":{\"qualificationLevel\":\"UEFA_C\",\"teamId\":0}",
+        ",\"coach\":{\"teamId\":1}",
+        ",\"coach\":{\"teamId\":1,\"qualificationLevel\":\"UEFA_C\"},\"player\":{}"
+    })
+    void coach_registration_rejects_invalid_or_mixed_profile(String profile) throws Exception {
+        String body =
+                """
+                {"username":"invalid-coach","password":"test-password","fullName":"Тренер",
+                 "email":"invalid-coach@example.test","gender":"MALE","requestedRole":"COACH"%s}
+                """.formatted(profile);
+        var response = mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andReturn().getResponse();
+
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+    }
+
+    @Test
+    void referee_registration_saves_profile_with_basic_authority() throws Exception {
+        String body =
+                """
+                {
+                  "username":"new-referee", "password":"test-password", "fullName":"Новый Судья",
+                  "email":"referee@example.test", "gender":"FEMALE", "requestedRole":"REFEREE",
+                  "referee":{"qualificationLevel":"REGIONAL","refereeSince":"2021-05-10"}
+                }
+                """;
+        mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.username").value("new-referee"));
+
+        var referee = jdbc.sql(
+                    """
+                    select r.referee_qualification_level, cast(r.referee_since as text) as referee_since,
+                           a.authority_title
+                    from users u join referees r on r.user_id = u.user_id
+                    join authorities a on a.user_id = u.user_id
+                    where u.username = 'new-referee'
+                    """)
+                .query().singleRow();
+
+        assertThat(referee).containsEntry("referee_qualification_level", "REGIONAL")
+                .containsEntry("referee_since", "2021-05-10")
+                .containsEntry(AUTHORITY_TITLE, UserRole.ROLE_USER.name());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "",
+        ",\"referee\":{}",
+        ",\"referee\":{\"qualificationLevel\":\"REGIONAL\"},\"player\":{}",
+        ",\"referee\":{\"qualificationLevel\":\"REGIONAL\"},\"coach\":{}"
+    })
+    void referee_registration_rejects_invalid_or_mixed_profile(String profile) throws Exception {
+        String body =
+                """
+                {"username":"invalid-referee","password":"test-password","fullName":"Судья",
+                 "email":"invalid-referee@example.test","gender":"MALE","requestedRole":"REFEREE"%s}
+                """.formatted(profile);
+        var response = mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andReturn().getResponse();
+
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+    }
+
+    @Test
+    void organizer_registration_saves_profile_with_basic_authority() throws Exception {
+        String body =
+                """
+                {
+                  "username":"new-organizer", "password":"test-password", "fullName":"Новый Организатор",
+                  "email":"account-organizer@example.test", "gender":"FEMALE", "requestedRole":"ORGANIZER",
+                  "organizer":{"contactEmail":"events@example.test","contactPhone":"+7 900 000 00 00"}
+                }
+                """;
+        mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.username").value("new-organizer"));
+
+        var organizer = jdbc.sql(
+                    """
+                    select o.contact_email, o.contact_phone, a.authority_title
+                    from users u join organizers o on o.user_id = u.user_id
+                    join authorities a on a.user_id = u.user_id
+                    where u.username = 'new-organizer'
+                    """)
+                .query().singleRow();
+
+        assertThat(organizer).containsEntry("contact_email", "events@example.test")
+                .containsEntry("contact_phone", "+7 900 000 00 00")
+                .containsEntry(AUTHORITY_TITLE, UserRole.ROLE_USER.name());
+    }
+
+    @Test
+    void organizer_registration_accepts_missing_contacts() throws Exception {
+        String body =
+                """
+                {"username":"organizer-no-contacts","password":"test-password","fullName":"Организатор",
+                 "email":"organizer-no-contacts@example.test","gender":"MALE",
+                 "requestedRole":"ORGANIZER","organizer":{}}
+                """;
+        mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+
+        var contacts = jdbc.sql(
+                    """
+                    select o.contact_email, o.contact_phone
+                    from users u join organizers o on o.user_id = u.user_id
+                    where u.username = 'organizer-no-contacts'
+                    """)
+                .query().singleRow();
+
+        assertThat(contacts).containsEntry("contact_email", null).containsEntry("contact_phone", null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "",
+        ",\"organizer\":{\"contactEmail\":\"invalid-email\"}",
+        ",\"organizer\":{},\"referee\":{\"qualificationLevel\":\"REGIONAL\"}"
+    })
+    void organizer_registration_rejects_invalid_or_mixed_profile(String profile) throws Exception {
+        String body =
+                """
+                {"username":"invalid-organizer","password":"test-password","fullName":"Организатор",
+                 "email":"invalid-organizer@example.test","gender":"MALE","requestedRole":"ORGANIZER"%s}
+                """.formatted(profile);
+        var response = mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andReturn().getResponse();
+
         assertThat(response.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
     }
 
@@ -242,6 +416,17 @@ class GoalissimoApplicationTests {
         var result = mvc.perform(registrationRequest(username, PASSWORD)).andReturn();
 
         assertThat(result.getResponse().getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+    }
+
+    private String coachRequest(String username, Long teamId) {
+        return
+                """
+                {
+                  "username":"%s", "password":"test-password", "fullName":"Новый Тренер",
+                  "email":"%s@example.test", "gender":"MALE", "requestedRole":"COACH",
+                  "coach":{"teamId":%d,"qualificationLevel":"UEFA_C","coachesSince":"2020-02-01"}
+                }
+                """.formatted(username, username, teamId);
     }
 
     private MockHttpServletRequestBuilder registrationRequest(String username, String password) {

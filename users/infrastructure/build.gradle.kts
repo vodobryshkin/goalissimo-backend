@@ -78,14 +78,26 @@ tasks.named("smartDocOpenApi") {
         val schemaName = (requestRef["\$ref"] as String).substringAfterLast('/')
         @Suppress("UNCHECKED_CAST")
         val requestSchema = schemas[schemaName] as MutableMap<String, Any>
-        val playerFields = listOf("requestedRole", "fullName", "email", "gender", "player")
-        requestSchema["oneOf"] = listOf(
-            mapOf("not" to mapOf("anyOf" to playerFields.map { mapOf("required" to listOf(it)) })),
-            mapOf(
-                "required" to playerFields,
-                "properties" to mapOf("requestedRole" to mapOf("const" to "PLAYER"))
-            )
+        val commonProfileFields = listOf("requestedRole", "fullName", "email", "gender")
+        val roleProfiles = mapOf(
+            "PLAYER" to "player",
+            "COACH" to "coach",
+            "REFEREE" to "referee",
+            "ORGANIZER" to "organizer"
         )
+        val profileFields = roleProfiles.values
+        fun forbidFields(fields: Collection<String>) =
+            mapOf("anyOf" to fields.map { mapOf("required" to listOf(it)) })
+
+        val basicRequest = mapOf("not" to forbidFields(commonProfileFields + profileFields))
+        val roleRequests = roleProfiles.map { (role, profileField) ->
+            mapOf(
+                "required" to commonProfileFields + profileField,
+                "properties" to mapOf("requestedRole" to mapOf("const" to role)),
+                "not" to forbidFields(profileFields - profileField)
+            )
+        }
+        requestSchema["oneOf"] = listOf(basicRequest) + roleRequests
         @Suppress("UNCHECKED_CAST")
         val responses = post["responses"] as MutableMap<String, Any>
         val success = (responses.remove("200") ?: responses.getValue("201")) as Map<*, *>
@@ -102,7 +114,11 @@ tasks.named("smartDocOpenApi") {
                 "detail" to mapOf("type" to "string")
             )
         )
-        mapOf("400" to "Некорректный запрос", "409" to "Логин или e-mail уже занят")
+        mapOf(
+            "400" to "Некорректный запрос",
+            "404" to "Выбранная команда не найдена",
+            "409" to "Логин или e-mail уже занят"
+        )
             .forEach { (status, description) ->
                 responses[status] = mapOf(
                     "description" to description,

@@ -5,6 +5,8 @@ import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.util.Objects;
+import java.util.stream.Stream;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
@@ -34,20 +36,20 @@ public class UserRegisterRequest {
     private String password;
 
     /**
-     * Полное имя игрока.
+     * Полное имя пользователя.
      */
     @Size(max = 255, message = "FULL_NAME_TOO_LONG")
     private String fullName;
 
     /**
-     * Электронная почта игрока.
+     * Электронная почта пользователя.
      */
     @Email(message = "INVALID_EMAIL")
     @Size(max = 255, message = "EMAIL_TOO_LONG")
     private String email;
 
     /**
-     * Пол игрока.
+     * Пол пользователя.
      */
     private Gender gender;
 
@@ -63,6 +65,24 @@ public class UserRegisterRequest {
     private PlayerProfileRequest player;
 
     /**
+     * Данные профиля тренера.
+     */
+    @Valid
+    private CoachProfileRequest coach;
+
+    /**
+     * Данные профиля судьи.
+     */
+    @Valid
+    private RefereeProfileRequest referee;
+
+    /**
+     * Данные профиля организатора.
+     */
+    @Valid
+    private OrganizerProfileRequest organizer;
+
+    /**
      * Создаёт запрос на базовую регистрацию.
      *
      * @param username логин
@@ -76,14 +96,23 @@ public class UserRegisterRequest {
     /**
      * Проверяет соответствие профиля выбранной категории регистрации.
      *
-     * @return true, если набор полей соответствует базовой регистрации или регистрации игрока
+     * @return true, если набор полей соответствует выбранному варианту регистрации
      */
     @AssertTrue(message = "INVALID_REGISTRATION_PROFILE")
     public boolean isRoleProfileValid() {
+        long profileCount = Stream.of(player, coach, referee, organizer)
+                .filter(Objects::nonNull)
+                .count();
         if (requestedRole == null) {
-            return player == null && fullName == null && email == null && gender == null;
+            return profileCount == 0 && fullName == null && email == null && gender == null;
         }
-        return player != null && StringUtils.hasText(fullName)
+        Object selectedProfile = switch (requestedRole) {
+            case PLAYER -> player;
+            case COACH -> coach;
+            case REFEREE -> referee;
+            case ORGANIZER -> organizer;
+        };
+        return profileCount == 1 && selectedProfile != null && StringUtils.hasText(fullName)
                 && StringUtils.hasText(email) && gender != null;
     }
 
@@ -91,6 +120,9 @@ public class UserRegisterRequest {
      * Категория, выбранная пользователем при регистрации.
      */
     public enum RequestedRole {
-        PLAYER
+        PLAYER,
+        COACH,
+        REFEREE,
+        ORGANIZER
     }
 }

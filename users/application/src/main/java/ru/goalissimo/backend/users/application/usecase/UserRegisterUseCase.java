@@ -1,12 +1,16 @@
 package ru.goalissimo.backend.users.application.usecase;
 
+import ru.goalissimo.backend.users.application.dto.CoachRegistrationCommand;
+import ru.goalissimo.backend.users.application.dto.OrganizerRegistrationCommand;
 import ru.goalissimo.backend.users.application.dto.PlayerRegistrationCommand;
+import ru.goalissimo.backend.users.application.dto.RefereeRegistrationCommand;
 import ru.goalissimo.backend.users.application.dto.UserRegisterResult;
 import ru.goalissimo.backend.users.application.exception.UserNameAlreadyExist;
 import ru.goalissimo.backend.users.application.port.in.UserRegisterInPort;
 import ru.goalissimo.backend.users.application.port.out.PasswordHasherOutPort;
 import ru.goalissimo.backend.users.application.port.out.UserRegisterOutPort;
 import ru.goalissimo.backend.users.domain.model.UserModel;
+import ru.goalissimo.backend.users.domain.model.UserModel.Gender;
 import ru.goalissimo.backend.users.domain.model.UserRole;
 
 /**
@@ -48,15 +52,66 @@ public class UserRegisterUseCase implements UserRegisterInPort {
      */
     @Override
     public UserRegisterResult registerPlayer(PlayerRegistrationCommand command) {
-        String hash = hashNewUsersPassword(command.getUsername(), command.getPassword());
-        UserModel user = new UserModel(
-                null, command.getUsername(), command.getFullName(), command.getGender(),
-                hash, command.getEmail(), null, null
+        UserModel user = createUser(
+                command.getUsername(), command.getPassword(), command.getFullName(),
+                command.getEmail(), command.getGender()
         );
         UserModel saved = userRegisterOutPort.savePlayer(
                 user, UserRole.ROLE_USER, command.getProfile()
         );
         return new UserRegisterResult(saved.getId(), saved.getUsername());
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public UserRegisterResult registerCoach(CoachRegistrationCommand command) {
+        UserModel user = createUser(
+                command.getUsername(), command.getPassword(), command.getFullName(),
+                command.getEmail(), command.getGender()
+        );
+        UserModel saved = userRegisterOutPort.saveCoach(
+                user, UserRole.ROLE_USER, command.getProfile()
+        );
+        return new UserRegisterResult(saved.getId(), saved.getUsername());
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public UserRegisterResult registerReferee(RefereeRegistrationCommand command) {
+        UserModel user = createUser(
+                command.getUsername(), command.getPassword(), command.getFullName(),
+                command.getEmail(), command.getGender()
+        );
+        UserModel saved = userRegisterOutPort.saveReferee(
+                user, UserRole.ROLE_USER, command.getProfile()
+        );
+        return new UserRegisterResult(saved.getId(), saved.getUsername());
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public UserRegisterResult registerOrganizer(OrganizerRegistrationCommand command) {
+        UserModel user = createUser(
+                command.getUsername(), command.getPassword(), command.getFullName(),
+                command.getEmail(), command.getGender()
+        );
+        UserModel saved = userRegisterOutPort.saveOrganizer(
+                user, UserRole.ROLE_USER, command.getProfile()
+        );
+        return new UserRegisterResult(saved.getId(), saved.getUsername());
+    }
+
+    private UserModel createUser(
+            String username, String password, String fullName, String email, Gender gender
+    ) {
+        String hash = hashNewUsersPassword(username, password);
+        return new UserModel(null, username, fullName, gender, hash, email, null, null);
     }
 
     private String hashNewUsersPassword(String username, String password) {
