@@ -28,6 +28,9 @@ dependencies {
     testImplementation(
         "org.springframework.boot:spring-boot-starter-test"
     )
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    testImplementation("org.springframework:spring-jdbc")
+    testImplementation("org.springframework.security:spring-security-crypto")
     testImplementation(
         "org.springframework.boot:spring-boot-testcontainers"
     )
