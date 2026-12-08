@@ -142,12 +142,45 @@ tasks.named("smartDocOpenApi") {
         @Suppress("UNCHECKED_CAST")
         val loginSuccess = loginResponses.getValue("200") as MutableMap<String, Any>
         useJsonContent(loginSuccess)
-        loginSuccess["headers"] = mapOf("Authorization" to mapOf(
-            "description" to "Bearer-токен доступа",
-            "schema" to mapOf("type" to "string")
-        ))
+        val tokenHeaders = mapOf(
+            "Authorization" to mapOf(
+                "description" to "Bearer-токен доступа с ролями пользователя, действует 5 минут по умолчанию",
+                "schema" to mapOf("type" to "string")
+            ),
+            "X-Refresh-Token" to mapOf(
+                "description" to "Секрет обновления. Срок сеанса составляет 7 дней с момента входа.",
+                "schema" to mapOf("type" to "string")
+            ),
+            "Cache-Control" to mapOf("schema" to mapOf("type" to "string", "const" to "no-store"))
+        )
+        loginSuccess["headers"] = tokenHeaders
         loginResponses["400"] = problemResponse("Некорректный запрос")
         loginResponses["401"] = problemResponse("Неверный логин или пароль")
+
+        fun sessionOperation(path: String): MutableMap<String, Any> {
+            @Suppress("UNCHECKED_CAST")
+            val operation = (paths[path] as Map<*, *>)["post"] as MutableMap<String, Any>
+            @Suppress("UNCHECKED_CAST")
+            val body = operation["requestBody"] as MutableMap<String, Any>
+            body["required"] = true
+            @Suppress("UNCHECKED_CAST")
+            val responses = operation["responses"] as MutableMap<String, Any>
+            responses["400"] = problemResponse("Некорректный запрос")
+            responses["401"] = problemResponse("Сеанс или секрет обновления недействителен")
+            return responses
+        }
+
+        val refreshResponses = sessionOperation("/api/v1/auth/refresh")
+        @Suppress("UNCHECKED_CAST")
+        val refreshSuccess = refreshResponses.getValue("200") as MutableMap<String, Any>
+        useJsonContent(refreshSuccess)
+        refreshSuccess["headers"] = tokenHeaders
+
+        val logoutResponses = sessionOperation("/api/v1/auth/logout")
+        logoutResponses.remove("200")
+        logoutResponses["204"] = mapOf(
+            "description" to "Сеанс завершён. Выданный access JWT действует до истечения своего срока."
+        )
 
         @Suppress("UNCHECKED_CAST")
         val me = (paths["/api/v1/auth/me"] as Map<*, *>)["get"] as MutableMap<String, Any>

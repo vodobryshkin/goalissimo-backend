@@ -44,7 +44,8 @@ public class UserSecurityConfiguration {
                         errors.authenticationEntryPoint(new BearerTokenAuthenticationEntryPoint()))
                 .authorizeHttpRequests(access -> access
                         .requestMatchers(HttpMethod.POST,
-                                UserRestController.REGISTER_PATH, UserLoginController.LOGIN_PATH)
+                                UserRestController.REGISTER_PATH, UserLoginController.LOGIN_PATH,
+                                UserLoginController.REFRESH_PATH, UserLoginController.LOGOUT_PATH)
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, UserLoginController.ME_PATH)
                         .hasAuthority(UserRole.ROLE_USER.name())
