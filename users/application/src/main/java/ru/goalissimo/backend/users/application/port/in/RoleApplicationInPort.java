@@ -1,6 +1,8 @@
 package ru.goalissimo.backend.users.application.port.in;
 
+import java.util.List;
 import ru.goalissimo.backend.users.application.dto.RoleApplicationResult;
+import ru.goalissimo.backend.users.application.dto.RoleApplicationView;
 import ru.goalissimo.backend.users.domain.model.RoleProfile;
 import ru.goalissimo.backend.users.domain.model.UserRole;
 
@@ -20,6 +22,23 @@ public interface RoleApplicationInPort {
      * @throws IllegalStateException если заявка на ту же роль ожидает рассмотрения
      */
     RoleApplicationResult submit(long applicantId, UserRole role, RoleProfile profile);
+
+    /**
+     * Возвращает заявки пользователя во всех состояниях.
+     *
+     * @param applicantId идентификатор текущего пользователя
+     * @return собственные заявки или пустой список
+     */
+    List<RoleApplicationView> mine(long applicantId);
+
+    /**
+     * Возвращает ожидающие заявки действующему организатору.
+     *
+     * @param reviewerId идентификатор текущего пользователя
+     * @return ожидающие заявки или пустой список
+     * @throws IllegalStateException если у пользователя нет роли организатора
+     */
+    List<RoleApplicationView> pending(long reviewerId);
 
     /**
      * Рассматривает заявку по решению действующего организатора.

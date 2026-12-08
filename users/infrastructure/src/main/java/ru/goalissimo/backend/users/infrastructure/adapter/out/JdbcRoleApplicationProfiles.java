@@ -1,5 +1,8 @@
 package ru.goalissimo.backend.users.infrastructure.adapter.out;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.LocalDate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import ru.goalissimo.backend.users.domain.model.CoachProfile;
@@ -94,6 +97,26 @@ final class JdbcRoleApplicationProfiles {
         jdbc.sql("SELECT team_id FROM teams WHERE team_id = :team FOR KEY SHARE")
                 .param(TEAM, teamId).query(Long.class).optional()
                 .orElseThrow(() -> new IllegalArgumentException("TEAM_NOT_FOUND"));
+    }
+
+    static RoleProfile read(ResultSet row, UserRole role) throws SQLException {
+        return switch (role) {
+            case ROLE_PLAYER -> readPlayer(row);
+            case ROLE_COACH -> new CoachProfile(
+                    row.getLong("team_id"), row.getString("qualification_level"),
+                    row.getObject("active_since", LocalDate.class));
+            case ROLE_REFEREE -> new RefereeProfile(
+                    row.getString("qualification_level"),
+                    row.getObject("active_since", LocalDate.class));
+            default -> throw new IllegalArgumentException("ROLE_NOT_REQUESTABLE");
+        };
+    }
+
+    private static PlayerProfile readPlayer(ResultSet row) throws SQLException {
+        String handedness = row.getString(HANDEDNESS);
+        return new PlayerProfile(
+                row.getBigDecimal("height_meters"), row.getBigDecimal("weight_kilograms"),
+                handedness == null ? null : PlayerProfile.Handedness.valueOf(handedness));
     }
 
     static MapSqlParameterSource parameters(RoleProfile profile) {

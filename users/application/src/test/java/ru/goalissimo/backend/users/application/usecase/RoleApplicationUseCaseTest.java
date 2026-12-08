@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import ru.goalissimo.backend.users.application.dto.RoleApplicationResult;
+import ru.goalissimo.backend.users.application.dto.RoleApplicationView;
 import ru.goalissimo.backend.users.application.port.out.RoleApplicationOutPort;
 import ru.goalissimo.backend.users.domain.model.PlayerProfile;
 import ru.goalissimo.backend.users.domain.model.RoleApplicationStatus;
@@ -73,5 +75,22 @@ class RoleApplicationUseCaseTest {
         var result = useCase.review(REVIEWER, APPLICATION, true);
 
         assertThat(result).isEqualTo(approved);
+    }
+
+    @Test
+    void lists_only_the_requested_users_applications() {
+        var own = List.of(new RoleApplicationView(PENDING, null));
+        when(store.findByApplicant(APPLICANT)).thenReturn(own);
+
+        var result = useCase.mine(APPLICANT);
+
+        assertThat(result).isEqualTo(own);
+    }
+
+    @Test
+    void denies_access_to_the_pending_queue_without_organizer_authority() {
+        when(store.findRoles(REVIEWER)).thenReturn(Set.of(UserRole.ROLE_USER));
+
+        assertThatThrownBy(() -> useCase.pending(REVIEWER)).hasMessage("ROLE_APPLICATION_REVIEW_FORBIDDEN");
     }
 }

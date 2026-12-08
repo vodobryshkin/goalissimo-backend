@@ -4,12 +4,14 @@ import static java.util.stream.Collectors.toUnmodifiableSet;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import ru.goalissimo.backend.users.application.dto.RoleApplicationResult;
+import ru.goalissimo.backend.users.application.dto.RoleApplicationView;
 import ru.goalissimo.backend.users.application.port.out.RoleApplicationOutPort;
 import ru.goalissimo.backend.users.domain.model.CoachProfile;
 import ru.goalissimo.backend.users.domain.model.RoleApplicationStatus;
@@ -28,6 +30,13 @@ public class JdbcRoleApplicationAdapter implements RoleApplicationOutPort {
     private static final String STATUS = "status";
     private static final String APPLICANT_ID = "applicant_id";
     private static final String APPLICATION_ID = "application_id";
+    private static final String SELECT_APPLICATION_VIEW =
+            """
+            SELECT application_id, applicant_id, role, status, reuse_profile,
+                   height_meters, weight_kilograms, handedness,
+                   qualification_level, active_since, team_id
+            FROM role_applications
+            """;
     private static final String INSERT_APPLICATION =
             """
             INSERT INTO role_applications (
@@ -124,6 +133,27 @@ public class JdbcRoleApplicationAdapter implements RoleApplicationOutPort {
      * {@inheritDoc}
      */
     @Override
+    public List<RoleApplicationView> findByApplicant(long applicantId) {
+        return jdbc.sql(SELECT_APPLICATION_VIEW
+                        + "WHERE applicant_id = :applicant ORDER BY application_id DESC")
+                .param(APPLICANT, applicantId)
+                .query((row, rowNumber) -> readView(row)).list();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<RoleApplicationView> findPending() {
+        return jdbc.sql(SELECT_APPLICATION_VIEW
+                        + "WHERE status = 'PENDING' ORDER BY application_id")
+                .query((row, rowNumber) -> readView(row)).list();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     @Transactional
     public RoleApplicationResult complete(
             RoleApplicationResult application, long reviewerId, RoleApplicationStatus status
@@ -154,6 +184,13 @@ public class JdbcRoleApplicationAdapter implements RoleApplicationOutPort {
                 .query(Long.class).optional()
                 .orElseThrow(() -> new IllegalArgumentException(
                         "ROLE_APPLICATION_APPLICANT_NOT_FOUND"));
+    }
+
+    private static RoleApplicationView readView(ResultSet row) throws SQLException {
+        var application = readApplication(row);
+        var profile = row.getBoolean("reuse_profile")
+                ? null : JdbcRoleApplicationProfiles.read(row, application.getRole());
+        return new RoleApplicationView(application, profile);
     }
 
     private static RoleApplicationResult readApplication(ResultSet row) throws SQLException {

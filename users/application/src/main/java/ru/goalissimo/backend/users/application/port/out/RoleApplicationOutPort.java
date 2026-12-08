@@ -1,8 +1,10 @@
 package ru.goalissimo.backend.users.application.port.out;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import ru.goalissimo.backend.users.application.dto.RoleApplicationResult;
+import ru.goalissimo.backend.users.application.dto.RoleApplicationView;
 import ru.goalissimo.backend.users.domain.model.RoleApplicationStatus;
 import ru.goalissimo.backend.users.domain.model.RoleProfile;
 import ru.goalissimo.backend.users.domain.model.UserRole;
@@ -48,6 +50,21 @@ public interface RoleApplicationOutPort {
      * @return найденная заявка или пустой результат
      */
     Optional<RoleApplicationResult> findById(long applicationId);
+
+    /**
+     * Возвращает заявки указанного пользователя, начиная с последней.
+     *
+     * @param applicantId идентификатор пользователя
+     * @return заявки пользователя или пустой список
+     */
+    List<RoleApplicationView> findByApplicant(long applicantId);
+
+    /**
+     * Возвращает ожидающие заявки в порядке подачи.
+     *
+     * @return ожидающие заявки или пустой список
+     */
+    List<RoleApplicationView> findPending();
 
     /**
      * Фиксирует решение, профиль и назначение роли в одной транзакции.
