@@ -7,7 +7,7 @@ import lombok.Getter;
  * Квалификация и опыт судьи, указанные при регистрации.
  */
 @Getter
-public final class RefereeProfile {
+public final class RefereeProfile implements RoleProfile {
 
     private final String qualificationLevel;
     private final LocalDate refereeSince;
@@ -25,5 +25,13 @@ public final class RefereeProfile {
         }
         this.qualificationLevel = qualificationLevel;
         this.refereeSince = refereeSince;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public UserRole role() {
+        return UserRole.ROLE_REFEREE;
     }
 }

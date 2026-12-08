@@ -7,7 +7,7 @@ import lombok.Getter;
  * Данные тренера и выбранной при регистрации команды.
  */
 @Getter
-public final class CoachProfile {
+public final class CoachProfile implements RoleProfile {
 
     private final long teamId;
     private final String qualificationLevel;
@@ -31,5 +31,13 @@ public final class CoachProfile {
         this.teamId = teamId;
         this.qualificationLevel = qualificationLevel;
         this.coachesSince = coachesSince;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public UserRole role() {
+        return UserRole.ROLE_COACH;
     }
 }
