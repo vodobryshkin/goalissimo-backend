@@ -1,0 +1,8 @@
+spring:
+  application:
+    name: goalissimo
+
+goalissimo:
+  security:
+    jwt:
+      secret: dGVzdC1vbmx5LWtleS1mb3ItZ29hbGlzc2ltby10ZXN0cw==
