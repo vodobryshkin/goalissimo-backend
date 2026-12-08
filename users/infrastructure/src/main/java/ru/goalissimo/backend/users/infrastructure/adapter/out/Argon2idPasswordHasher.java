@@ -22,7 +22,9 @@ public class Argon2idPasswordHasher implements PasswordHasherOutPort {
             ITERATIONS
     );
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public String hash(String rawPassword) {
         return encoder.encode(rawPassword);

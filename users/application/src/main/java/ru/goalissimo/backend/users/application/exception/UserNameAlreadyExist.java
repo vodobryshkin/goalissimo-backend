@@ -7,7 +7,7 @@ import java.io.Serial;
  */
 public class UserNameAlreadyExist extends RuntimeException {
 
-    private static final String MESSAGE = "Пользователь с таким логином уже существует";
+    private static final String MESSAGE = "USERNAME_ALREADY_EXISTS";
 
     @Serial
     private static final long serialVersionUID = 1L;

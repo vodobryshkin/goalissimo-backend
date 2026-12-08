@@ -1,12 +1,13 @@
 package ru.goalissimo.backend.users.application.port.in;
 
+import ru.goalissimo.backend.users.application.dto.PlayerRegistrationCommand;
 import ru.goalissimo.backend.users.application.dto.UserRegisterResult;
+import ru.goalissimo.backend.users.application.exception.UserEmailAlreadyExists;
 import ru.goalissimo.backend.users.application.exception.UserNameAlreadyExist;
 
 /**
  * Входной порт регистрации учётной записи.
  */
-@FunctionalInterface
 public interface UserRegisterInPort {
 
     /**
@@ -19,4 +20,14 @@ public interface UserRegisterInPort {
      * @throws UserNameAlreadyExist если логин уже занят
      */
     UserRegisterResult register(String username, String password);
+
+    /**
+     * Регистрирует учётную запись с профилем игрока и базовой ролью.
+     *
+     * @param command данные учётной записи и профиля
+     * @return идентификатор и логин сохранённого игрока
+     * @throws UserEmailAlreadyExists если адрес уже занят
+     * @throws UserNameAlreadyExist если логин уже занят
+     */
+    UserRegisterResult registerPlayer(PlayerRegistrationCommand command);
 }

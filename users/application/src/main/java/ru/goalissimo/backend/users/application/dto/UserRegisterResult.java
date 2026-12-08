@@ -8,9 +8,13 @@ import lombok.Data;
 @Data
 public final class UserRegisterResult {
 
-    /** Идентификатор пользователя. */
+    /**
+     * Идентификатор пользователя.
+     */
     private final Long id;
 
-    /** Логин пользователя. */
+    /**
+     * Логин пользователя.
+     */
     private final String username;
 }
