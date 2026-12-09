@@ -649,20 +649,63 @@ tasks.named("smartDocOpenApi") {
             "description" to "Продолжительность матча в минутах"
         )
 
-        val matchSchema = scheduleResult["items"] as Map<*, *>
-        val matchFields = model(matchSchema)
-        listOf("firstTeam", "secondTeam").forEach { field ->
-            val scheduledTeam = matchFields.getValue(field) as Map<*, *>
-            definition(scheduledTeam)["required"] = listOf("id", "title")
-            model(scheduledTeam)["id"] = positiveId
+        fun describeScheduledMatch(matchSchema: Map<*, *>) {
+            val fields = model(matchSchema)
+            listOf("firstTeam", "secondTeam").forEach { field ->
+                val scheduledTeam = fields.getValue(field) as Map<*, *>
+                definition(scheduledTeam)["required"] = listOf("id", "title")
+                model(scheduledTeam)["id"] = positiveId
+            }
+            val scheduledStadium = fields.getValue("stadium") as Map<*, *>
+            definition(scheduledStadium)["required"] = listOf("id", "title", "city", "address")
+            model(scheduledStadium)["id"] = positiveId
+            fields["id"] = positiveId
+            fields["start"] = mapOf("type" to "string", "format" to "date-time", "description" to "Начало в UTC")
+            fields["end"] = mapOf("type" to "string", "format" to "date-time", "description" to "Окончание в UTC")
+            definition(matchSchema)["required"] = listOf("id", "firstTeam", "secondTeam", "stadium", "start", "end")
         }
-        val scheduledStadium = matchFields.getValue("stadium") as Map<*, *>
-        definition(scheduledStadium)["required"] = listOf("id", "title", "city", "address")
-        model(scheduledStadium)["id"] = positiveId
-        matchFields["id"] = positiveId
-        matchFields["start"] = mapOf("type" to "string", "format" to "date-time", "description" to "Начало в UTC")
-        matchFields["end"] = mapOf("type" to "string", "format" to "date-time", "description" to "Окончание в UTC")
-        definition(matchSchema)["required"] = listOf("id", "firstTeam", "secondTeam", "stadium", "start", "end")
+        describeScheduledMatch(scheduleResult["items"] as Map<*, *>)
+
+        val draftsPath = "$schedulePath/drafts"
+        val movePath = "$draftsPath/{draftId}/matches/{matchId}"
+        val publicationPath = "$draftsPath/{draftId}/publication"
+        val draftOwner = "Требуется ROLE_ORGANIZER и владение турниром"
+        val missingDraft = "404" to "Турнир или черновик отсутствует"
+        val draftConflict = "409" to ("Черновик устарел, матч выходит за окно, " +
+            "занят стадион или одна из команд")
+        val draftResponses = listOf(
+            teamOperation(
+                draftsPath, "post", "200", "Новый черновик расписания", draftOwner,
+                missingTournament, "409" to "Нет подтверждённой жеребьёвки или не найдено размещение"
+            ),
+            teamOperation(draftsPath, "get", "200", "Текущий черновик", draftOwner, missingDraft),
+            teamOperation(
+                movePath, "put", "200", "Черновик с перенесённым матчем", draftOwner,
+                "404" to "Турнир, черновик, матч или стадион отсутствует", draftConflict, hasBody = true
+            )
+        )
+        draftResponses.filterNotNull().forEach { draftSchema ->
+            definition(draftSchema)["required"] = listOf("id", "matches")
+            val fields = model(draftSchema)
+            fields["id"] = positiveId
+            describeScheduledMatch((fields["matches"] as Map<*, *>)["items"] as Map<*, *>)
+        }
+        val publishedDraft = requireNotNull(teamOperation(
+            publicationPath, "put", "200", "Опубликованные матчи", draftOwner, missingDraft, draftConflict
+        ))
+        describeScheduledMatch(publishedDraft["items"] as Map<*, *>)
+
+        val draftRequest = requiredRequestSchema(draftsPath, "post")
+        definition(draftRequest)["required"] = listOf("durationMinutes")
+        model(draftRequest)["durationMinutes"] = model(scheduleRequest).getValue("durationMinutes")
+
+        val moveRequest = requiredRequestSchema(movePath, "put")
+        definition(moveRequest)["required"] = listOf("stadiumId", "start")
+        model(moveRequest)["stadiumId"] = positiveId
+        model(moveRequest)["start"] = mapOf(
+            "type" to "string", "format" to "date-time",
+            "description" to "Дата и время начала с явным часовым сдвигом"
+        )
 
         @Suppress("UNCHECKED_CAST")
         val securityComponents = components as MutableMap<String, Any>
