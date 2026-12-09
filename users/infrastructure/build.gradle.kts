@@ -519,6 +519,54 @@ tasks.named("smartDocOpenApi") {
         snapshotFields["playerIds"] = mapOf("type" to "array", "items" to positiveId, "minItems" to 1)
         definition(confirmedRoster)["required"] = listOf("tournamentId", "teamId", "playerIds")
 
+        val drawPath = "/api/v1/tournaments/{tournamentId}/draw"
+        val drawMissing = "404" to "Турнир или жеребьёвка отсутствуют"
+        val drawResponse = requireNotNull(teamOperation(
+            drawPath, "post", "200", "Черновик жеребьёвки или корзины для подтверждения", organizerRequired,
+            "404" to "Турнир отсутствует", "409" to "Недостаточно команд для жеребьёвки"
+        ))
+        teamOperation(drawPath, "get", "200", "Последнее состояние жеребьёвки", organizerRequired, drawMissing)
+        teamOperation(
+            "$drawPath/{drawId}/pots", "put", "200", "Распределение команд по подтверждённым корзинам",
+            organizerRequired, drawMissing, "409" to "Корзины отсутствуют или черновик устарел"
+        )
+        teamOperation(
+            "$drawPath/{drawId}/confirmation", "put", "200", "Утверждённый результат жеребьёвки",
+            organizerRequired, drawMissing, "409" to "Черновик устарел или корзины ещё не подтверждены"
+        )
+        val startDraw = (paths[drawPath] as Map<*, *>)["post"] as Map<*, *>
+        @Suppress("UNCHECKED_CAST")
+        val startDrawBody = startDraw["requestBody"] as MutableMap<String, Any>
+        startDrawBody["required"] = false
+        media(startDrawBody).remove("examples")
+        val drawRequest = media(startDrawBody)["schema"] as Map<*, *>
+        definition(drawRequest).remove("required")
+        model(drawRequest)["ratings"] = mapOf(
+            "type" to listOf("object", "null"),
+            "propertyNames" to mapOf("pattern" to "^[1-9][0-9]*$"),
+            "additionalProperties" to mapOf("type" to "integer", "format" to "int32"),
+            "description" to "Рейтинги всех участников для жеребьёвки с корзинами"
+        )
+
+        val drawFields = model(drawResponse)
+        val layout = drawFields.getValue("layout") as Map<*, *>
+        val teamIds = mapOf("type" to "array", "items" to positiveId)
+        val groups = mapOf("type" to "array", "items" to teamIds)
+        drawFields["id"] = positiveId
+        drawFields["tournamentId"] = positiveId
+        drawFields["phase"] = stringEnum("POTS_READY", "DRAFT", "CONFIRMED")
+        drawFields["pots"] = groups
+        drawFields["layout"] = mapOf("anyOf" to listOf(layout, mapOf("type" to "null")))
+        definition(drawResponse)["required"] = listOf("id", "tournamentId", "phase", "pots", "layout")
+        model(layout).putAll(mapOf(
+            "format" to format,
+            "seedOrder" to teamIds,
+            "cupSlots" to mapOf("type" to "array", "items" to (teamIds + mapOf("minItems" to 1, "maxItems" to 2)),
+                "description" to "Слоты первого раунда. Один ID означает пропуск раунда."),
+            "groups" to groups
+        ))
+        definition(layout)["required"] = listOf("format", "seedOrder", "cupSlots", "groups")
+
         @Suppress("UNCHECKED_CAST")
         val securityComponents = components as MutableMap<String, Any>
         securityComponents["securitySchemes"] = mapOf("bearerAuth" to mapOf(
