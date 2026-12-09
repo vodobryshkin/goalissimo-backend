@@ -4,11 +4,12 @@ import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import ru.goalissimo.backend.tournaments.application.port.in.CreateTournamentInPort;
-import ru.goalissimo.backend.tournaments.application.port.in.TournamentTeamsInPort;
 import ru.goalissimo.backend.tournaments.application.port.out.FindOrganizerOutPort;
+import ru.goalissimo.backend.tournaments.application.port.out.RemoveTournamentTeamOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.SaveTournamentOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TournamentTeamsOutPort;
 import ru.goalissimo.backend.tournaments.application.usecase.CreateTournamentUseCase;
+import ru.goalissimo.backend.tournaments.application.usecase.RemoveTournamentTeamUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.TournamentTeamsUseCase;
 
 /**
@@ -32,17 +33,21 @@ public class TournamentConfiguration {
     }
 
     /**
-     * Создаёт входной порт работы с составом турнира с расчётом даты в UTC.
+     * Создаёт входные порты работы с составом турнира с расчётом даты в UTC.
      *
      * @param organizers поиск профиля организатора
      * @param teams чтение и сохранение состава турнира
-     * @return сценарии просмотра состава и добавления команды
+     * @param removals удаление связи команды с турниром
+     * @return сценарии просмотра и изменения состава турнира
      */
     @Bean
-    public TournamentTeamsInPort tournamentTeams(
-            FindOrganizerOutPort organizers, TournamentTeamsOutPort teams
+    public TransactionalTournamentTeams tournamentTeams(
+            FindOrganizerOutPort organizers, TournamentTeamsOutPort teams,
+            RemoveTournamentTeamOutPort removals
     ) {
-        var useCase = new TournamentTeamsUseCase(organizers, teams, Clock.systemUTC());
-        return new TransactionalTournamentTeams(useCase);
+        var clock = Clock.systemUTC();
+        var teamsUseCase = new TournamentTeamsUseCase(organizers, teams, clock);
+        var removalUseCase = new RemoveTournamentTeamUseCase(organizers, teams, removals, clock);
+        return new TransactionalTournamentTeams(teamsUseCase, removalUseCase);
     }
 }

@@ -5,22 +5,29 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import ru.goalissimo.backend.tournaments.application.dto.TournamentTeam;
 import ru.goalissimo.backend.tournaments.application.dto.TournamentTeamsResult;
+import ru.goalissimo.backend.tournaments.application.port.in.RemoveTournamentTeamInPort;
 import ru.goalissimo.backend.tournaments.application.port.in.TournamentTeamsInPort;
 
 /**
  * Задаёт границы транзакций для работы с составом турнира.
  */
-public class TransactionalTournamentTeams implements TournamentTeamsInPort {
+public class TransactionalTournamentTeams
+        implements TournamentTeamsInPort, RemoveTournamentTeamInPort {
 
     private final TournamentTeamsInPort delegate;
+    private final RemoveTournamentTeamInPort removals;
 
     /**
-     * Создаёт обёртку для прикладного сценария работы с составом.
+     * Создаёт обёртку для прикладных сценариев работы с составом.
      *
-     * @param delegate прикладной сценарий
+     * @param delegate просмотр состава и добавление команд
+     * @param removals удаление команды из состава
      */
-    public TransactionalTournamentTeams(TournamentTeamsInPort delegate) {
+    public TransactionalTournamentTeams(
+            TournamentTeamsInPort delegate, RemoveTournamentTeamInPort removals
+    ) {
         this.delegate = delegate;
+        this.removals = removals;
     }
 
     /**
@@ -39,5 +46,14 @@ public class TransactionalTournamentTeams implements TournamentTeamsInPort {
     @Transactional
     public List<TournamentTeam> add(long userId, long tournamentId, long teamId) {
         return delegate.add(userId, tournamentId, teamId);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional
+    public List<TournamentTeam> remove(long userId, long tournamentId, long teamId) {
+        return removals.remove(userId, tournamentId, teamId);
     }
 }
