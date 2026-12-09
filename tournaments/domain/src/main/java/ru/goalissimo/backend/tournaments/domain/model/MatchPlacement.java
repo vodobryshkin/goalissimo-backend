@@ -1,7 +1,10 @@
 package ru.goalissimo.backend.tournaments.domain.model;
 
 import java.time.Instant;
+import java.util.List;
 import lombok.Getter;
+import ru.goalissimo.backend.tournaments.domain.exception.ScheduleRulesException;
+import ru.goalissimo.backend.tournaments.domain.exception.ScheduleRulesException.Reason;
 
 /**
  * Матч с назначенной площадкой и полуоткрытым интервалом времени.
@@ -27,5 +30,44 @@ public final class MatchPlacement {
         this.stadiumId = stadiumId;
         this.start = start;
         this.end = end;
+    }
+
+    /**
+     * Проверяет пересечение двух полуоткрытых интервалов.
+     *
+     * @param otherStart начало другого интервала
+     * @param otherEnd окончание другого интервала
+     * @return true, если интервалы имеют общее время
+     */
+    public boolean overlaps(Instant otherStart, Instant otherEnd) {
+        return start.isBefore(otherEnd) && end.isAfter(otherStart);
+    }
+
+    /**
+     * Проверяет окно стадиона и пересечения с другими матчами.
+     *
+     * @param windows окна этой площадки в турнире
+     * @param bookings остальные временные размещения
+     * @throws ScheduleRulesException если окно не вмещает матч или ресурс занят
+     */
+    public void checkAvailability(List<StadiumWindow> windows, List<MatchPlacement> bookings) {
+        if (windows.stream().noneMatch(window ->
+                !start.isBefore(window.getStart()) && !end.isAfter(window.getEnd()))) {
+            throw new ScheduleRulesException(Reason.SCHEDULE_OUTSIDE_STADIUM_WINDOW);
+        }
+        for (MatchPlacement booking : bookings) {
+            if (booking.overlaps(start, end)) {
+                checkBooking(booking);
+            }
+        }
+    }
+
+    private void checkBooking(MatchPlacement booking) {
+        if (stadiumId == booking.stadiumId) {
+            throw new ScheduleRulesException(Reason.SCHEDULE_STADIUM_BUSY);
+        }
+        if (pair.sharesTeam(booking.pair)) {
+            throw new ScheduleRulesException(Reason.SCHEDULE_TEAM_BUSY);
+        }
     }
 }

@@ -534,19 +534,26 @@ tasks.named("smartDocOpenApi") {
             "$drawPath/{drawId}/confirmation", "put", "200", "Утверждённый результат жеребьёвки",
             organizerRequired, drawMissing, "409" to "Черновик устарел или корзины ещё не подтверждены"
         )
-        val startDraw = (paths[drawPath] as Map<*, *>)["post"] as Map<*, *>
-        @Suppress("UNCHECKED_CAST")
-        val startDrawBody = startDraw["requestBody"] as MutableMap<String, Any>
-        startDrawBody["required"] = false
-        media(startDrawBody).remove("examples")
-        val drawRequest = media(startDrawBody)["schema"] as Map<*, *>
-        definition(drawRequest).remove("required")
-        model(drawRequest)["ratings"] = mapOf(
-            "type" to listOf("object", "null"),
-            "propertyNames" to mapOf("pattern" to "^[1-9][0-9]*$"),
-            "additionalProperties" to mapOf("type" to "integer", "format" to "int32"),
-            "description" to "Рейтинги всех участников для жеребьёвки с корзинами"
+        val redrawPath = "$drawPath/{drawId}/redraw"
+        teamOperation(
+            redrawPath, "post", "200", "Новая версия жеребьёвки", organizerRequired, drawMissing,
+            "409" to "Черновик устарел, уже утверждён или участников недостаточно"
         )
+        listOf(drawPath, redrawPath).forEach { path ->
+            val startDraw = (paths[path] as Map<*, *>)["post"] as Map<*, *>
+            @Suppress("UNCHECKED_CAST")
+            val startDrawBody = startDraw["requestBody"] as MutableMap<String, Any>
+            startDrawBody["required"] = false
+            media(startDrawBody).remove("examples")
+            val drawRequest = media(startDrawBody)["schema"] as Map<*, *>
+            definition(drawRequest).remove("required")
+            model(drawRequest)["ratings"] = mapOf(
+                "type" to listOf("object", "null"),
+                "propertyNames" to mapOf("pattern" to "^[1-9][0-9]*$"),
+                "additionalProperties" to mapOf("type" to "integer", "format" to "int32"),
+                "description" to "Рейтинги всех участников для жеребьёвки с корзинами"
+            )
+        }
 
         val drawFields = model(drawResponse)
         val layout = drawFields.getValue("layout") as Map<*, *>

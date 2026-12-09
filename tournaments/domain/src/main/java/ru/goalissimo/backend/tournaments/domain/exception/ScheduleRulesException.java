@@ -42,6 +42,21 @@ public final class ScheduleRulesException extends RuntimeException {
         /**
          * Исчерпан бюджет перебора вариантов размещения.
          */
-        SCHEDULE_SEARCH_LIMIT
+        SCHEDULE_SEARCH_LIMIT,
+
+        /**
+         * Матч выходит за границы доступного окна стадиона.
+         */
+        SCHEDULE_OUTSIDE_STADIUM_WINDOW,
+
+        /**
+         * На стадионе уже идёт другой матч.
+         */
+        SCHEDULE_STADIUM_BUSY,
+
+        /**
+         * Одна из команд уже играет в другом матче.
+         */
+        SCHEDULE_TEAM_BUSY
     }
 }

@@ -13,6 +13,7 @@ import ru.goalissimo.backend.tournaments.application.port.in.TournamentScheduleI
 import ru.goalissimo.backend.tournaments.application.port.out.FindOrganizerOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TournamentScheduleOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TournamentTeamsOutPort;
+import ru.goalissimo.backend.tournaments.domain.model.MatchPlacement;
 import ru.goalissimo.backend.tournaments.domain.model.ScheduleVenue;
 import ru.goalissimo.backend.tournaments.domain.service.SchedulePlanner;
 
@@ -56,26 +57,38 @@ public final class TournamentScheduleUseCase implements TournamentScheduleInPort
      */
     @Override
     public List<ScheduledMatch> generate(long userId, long tournamentId, int durationMinutes) {
+        requireOwner(userId, tournamentId, true);
+        matches.save(tournamentId, plan(tournamentId, durationMinutes));
+        return matches.findAll(tournamentId);
+    }
+
+    void requireOwner(long userId, long tournamentId, boolean lock) {
         long organizerId = organizers.findIdByUserId(userId)
                 .orElseThrow(OrganizerProfileNotFoundException::new);
-        tournaments.findTournamentForUpdate(tournamentId)
-                .orElseThrow(TournamentNotFoundException::new).checkOrganizer(organizerId);
+        var tournament = lock ? tournaments.findTournamentForUpdate(tournamentId)
+                : tournaments.findTournament(tournamentId);
+        tournament.orElseThrow(TournamentNotFoundException::new).checkOrganizer(organizerId);
+    }
+
+    List<ScheduleVenue> venues(long tournamentId) {
+        return stadiums.findForScheduling(tournamentId).stream()
+                .map(stadium -> new ScheduleVenue(stadium.getStadiumId(), stadium.getWindows()))
+                .toList();
+    }
+
+    List<MatchPlacement> plan(long tournamentId, int durationMinutes) {
         var draw = draws.findConfirmed(tournamentId)
                 .orElseThrow(() -> new ScheduleAccessException(Reason.SCHEDULE_DRAW_REQUIRED));
         var pairs = SchedulePlanner.fixtures(draw.getLayout());
-        var venues = stadiums.findForScheduling(tournamentId).stream()
-                .filter(stadium -> !stadium.getWindows().isEmpty())
-                .map(stadium -> new ScheduleVenue(stadium.getStadiumId(), stadium.getWindows()))
+        var available = venues(tournamentId).stream().filter(venue -> !venue.getWindows().isEmpty())
                 .toList();
         var teamIds = pairs.stream()
                 .flatMap(pair -> Stream.of(pair.getFirstTeamId(), pair.getSecondTeamId()))
                 .distinct().sorted().toList();
-        var stadiumIds = venues.stream().map(ScheduleVenue::getStadiumId).sorted().toList();
+        var stadiumIds = available.stream().map(ScheduleVenue::getStadiumId).sorted().toList();
         matches.lockResources(teamIds, stadiumIds);
         var occupied = matches.findOccupied(tournamentId, teamIds, stadiumIds);
-        var scheduled = planner.plan(pairs, venues, occupied, durationMinutes);
-        matches.save(tournamentId, scheduled);
-        return matches.findAll(tournamentId);
+        return planner.plan(pairs, available, occupied, durationMinutes);
     }
 
     /**

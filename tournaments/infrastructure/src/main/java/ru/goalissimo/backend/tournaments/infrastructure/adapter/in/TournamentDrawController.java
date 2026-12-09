@@ -25,6 +25,7 @@ import ru.goalissimo.backend.tournaments.infrastructure.dto.web.TournamentDrawRe
 public class TournamentDrawController {
 
     private static final String TOURNAMENT_ID = "tournamentId";
+    private static final String DRAW_ID = "drawId";
     private static final String USER_ID_CLAIM = "claims['user_id']";
 
     private final TournamentDrawInPort draws;
@@ -54,9 +55,28 @@ public class TournamentDrawController {
             @Valid @RequestBody(required = false) StartTournamentDrawRequest request,
             @AuthenticationPrincipal(expression = USER_ID_CLAIM) Number userId
     ) {
-        Map<Long, Integer> ratings = request == null || request.getRatings() == null
-                ? Map.of() : request.getRatings();
-        return response(draws.start(userId.longValue(), tournamentId, ratings));
+        return response(draws.start(userId.longValue(), tournamentId, ratings(request)));
+    }
+
+    /**
+     * Заменяет текущий черновик жеребьёвки новой версией.
+     *
+     * @param tournamentId идентификатор турнира
+     * @param drawId идентификатор текущей версии
+     * @param request параметры расчёта. Без рейтингов корзины пропускаются
+     * @param userId идентификатор организатора из JWT
+     * @return 200 с новой версией, 400 при ошибке запроса, 401 без JWT, 403 при запрете,
+     *         404 при отсутствии данных или 409 при устаревании либо подтверждении версии
+     * @ignoreParams userId
+     */
+    @PostMapping("/api/v1/tournaments/{tournamentId}/draw/{drawId}/redraw")
+    public TournamentDrawResponse redraw(
+            @PathVariable(TOURNAMENT_ID) @Positive long tournamentId,
+            @PathVariable(DRAW_ID) @Positive long drawId,
+            @Valid @RequestBody(required = false) StartTournamentDrawRequest request,
+            @AuthenticationPrincipal(expression = USER_ID_CLAIM) Number userId
+    ) {
+        return response(draws.redraw(userId.longValue(), tournamentId, drawId, ratings(request)));
     }
 
     /**
@@ -89,7 +109,7 @@ public class TournamentDrawController {
     @PutMapping("/api/v1/tournaments/{tournamentId}/draw/{drawId}/pots")
     public TournamentDrawResponse confirmPots(
             @PathVariable(TOURNAMENT_ID) @Positive long tournamentId,
-            @PathVariable("drawId") @Positive long drawId,
+            @PathVariable(DRAW_ID) @Positive long drawId,
             @AuthenticationPrincipal(expression = USER_ID_CLAIM) Number userId
     ) {
         return response(draws.confirmPots(userId.longValue(), tournamentId, drawId));
@@ -108,10 +128,14 @@ public class TournamentDrawController {
     @PutMapping("/api/v1/tournaments/{tournamentId}/draw/{drawId}/confirmation")
     public TournamentDrawResponse confirm(
             @PathVariable(TOURNAMENT_ID) @Positive long tournamentId,
-            @PathVariable("drawId") @Positive long drawId,
+            @PathVariable(DRAW_ID) @Positive long drawId,
             @AuthenticationPrincipal(expression = USER_ID_CLAIM) Number userId
     ) {
         return response(draws.confirm(userId.longValue(), tournamentId, drawId));
+    }
+
+    private static Map<Long, Integer> ratings(StartTournamentDrawRequest request) {
+        return request == null || request.getRatings() == null ? Map.of() : request.getRatings();
     }
 
     private static TournamentDrawResponse response(DrawSnapshot result) {

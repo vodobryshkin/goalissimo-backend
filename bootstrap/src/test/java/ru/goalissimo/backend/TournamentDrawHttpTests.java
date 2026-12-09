@@ -149,6 +149,37 @@ class TournamentDrawHttpTests {
         assertThat(savedPhase(tournamentId)).isEmpty();
     }
 
+    @Test
+    void redraw_invalidates_the_previous_draft_and_preserves_the_confirmed_replacement() throws Exception {
+        // Arrange
+        long owner = organizer("draw-http-redraw");
+        long tournamentId = tournament(owner, "CUP", null);
+        participant(tournamentId);
+        participant(tournamentId);
+        String auth = bearer(owner, UserRole.ROLE_ORGANIZER);
+        var draw = mvc.perform(MockMvcRequestBuilders.post(DRAW, tournamentId)
+                .header(HttpHeaders.AUTHORIZATION, auth)).andExpect(status().isOk());
+        long drawId = json.readTree(draw.andReturn().getResponse().getContentAsString()).path("id").asLong();
+        String redraw = DRAW + "/{drawId}/redraw";
+
+        // Act
+        var replacement = mvc.perform(MockMvcRequestBuilders.post(redraw, tournamentId, drawId)
+                .header(HttpHeaders.AUTHORIZATION, auth)).andExpect(status().isOk());
+        long nextId = json.readTree(replacement.andReturn().getResponse().getContentAsString()).path("id").asLong();
+        var stale = mvc.perform(MockMvcRequestBuilders.put(CONFIRMATION, tournamentId, drawId)
+                .header(HttpHeaders.AUTHORIZATION, auth));
+        var confirmed = mvc.perform(MockMvcRequestBuilders.put(CONFIRMATION, tournamentId, nextId)
+                .header(HttpHeaders.AUTHORIZATION, auth));
+        final var denied = mvc.perform(MockMvcRequestBuilders.post(redraw, tournamentId, nextId)
+                .header(HttpHeaders.AUTHORIZATION, auth));
+
+        // Assert
+        assertThat(nextId).isNotEqualTo(drawId);
+        stale.andExpect(status().isConflict()).andExpect(jsonPath(DETAIL).value("DRAW_STALE"));
+        confirmed.andExpect(status().isOk()).andExpect(jsonPath(PHASE).value("CONFIRMED"));
+        denied.andExpect(status().isConflict()).andExpect(jsonPath(DETAIL).value("DRAW_ALREADY_CONFIRMED"));
+    }
+
     private long organizer(String name) {
         long userId = jdbc.sql("INSERT INTO users (username, password_hash) VALUES (:name, 'unused') RETURNING user_id")
                 .param("name", name).query(Long.class).single();
