@@ -1,0 +1,42 @@
+package ru.goalissimo.backend.tournaments.application.exception;
+
+import java.io.Serial;
+import lombok.Getter;
+
+/**
+ * Отклоняет операцию с командой по указанной причине.
+ */
+@Getter
+public final class TeamManagementException extends RuntimeException {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    private final Reason reason;
+
+    /**
+     * Создаёт ошибку операции с командой.
+     *
+     * @param reason причина отказа
+     */
+    public TeamManagementException(Reason reason) {
+        super(reason.name());
+        this.reason = reason;
+    }
+
+    /**
+     * Коды отказов при работе с командами.
+     */
+    public enum Reason {
+
+        /**
+         * Команда отсутствует.
+         */
+        TEAM_NOT_FOUND,
+
+        /**
+         * У пользователя отсутствует профиль тренера.
+         */
+        COACH_NOT_FOUND
+    }
+}
