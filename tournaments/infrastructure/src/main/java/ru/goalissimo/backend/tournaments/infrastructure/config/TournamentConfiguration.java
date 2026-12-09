@@ -8,12 +8,12 @@ import ru.goalissimo.backend.tournaments.application.port.in.CreateTournamentInP
 import ru.goalissimo.backend.tournaments.application.port.in.FindConfirmedTournamentDrawInPort;
 import ru.goalissimo.backend.tournaments.application.port.in.FindTournamentStadiumsInPort;
 import ru.goalissimo.backend.tournaments.application.port.in.SubmitTournamentApplicationInPort;
-import ru.goalissimo.backend.tournaments.application.port.in.TournamentScheduleInPort;
 import ru.goalissimo.backend.tournaments.application.port.out.FindOrganizerOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.RemoveTournamentTeamOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.SaveTournamentOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.SubmitTournamentApplicationOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TournamentDrawOutPort;
+import ru.goalissimo.backend.tournaments.application.port.out.TournamentScheduleDraftOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TournamentScheduleOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TournamentStadiumsOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TournamentTeamsOutPort;
@@ -21,6 +21,7 @@ import ru.goalissimo.backend.tournaments.application.usecase.CreateTournamentUse
 import ru.goalissimo.backend.tournaments.application.usecase.RemoveTournamentTeamUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.SubmitTournamentApplicationUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.TournamentDrawUseCase;
+import ru.goalissimo.backend.tournaments.application.usecase.TournamentScheduleDraftUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.TournamentScheduleUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.TournamentStadiumsUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.TournamentTeamsUseCase;
@@ -123,16 +124,18 @@ public class TournamentConfiguration {
      * @param draws чтение утверждённой жеребьёвки
      * @param stadiums чтение доступности площадок
      * @param matches хранение расписания и блокировка ресурсов
-     * @return входной порт генерации и чтения расписания
+     * @param drafts хранение черновых версий
+     * @return входные порты расписания и черновиков
      */
     @Bean
-    public TournamentScheduleInPort tournamentSchedule(
+    public TransactionalTournamentSchedule tournamentSchedule(
             FindOrganizerOutPort organizers, TournamentTeamsOutPort teams,
             FindConfirmedTournamentDrawInPort draws, FindTournamentStadiumsInPort stadiums,
-            TournamentScheduleOutPort matches
+            TournamentScheduleOutPort matches, TournamentScheduleDraftOutPort drafts
     ) {
-        return new TransactionalTournamentSchedule(
-                new TournamentScheduleUseCase(organizers, teams, draws, stadiums, matches,
-                        new SchedulePlanner()));
+        var schedule = new TournamentScheduleUseCase(organizers, teams, draws, stadiums, matches,
+                new SchedulePlanner());
+        return new TransactionalTournamentSchedule(schedule,
+                new TournamentScheduleDraftUseCase(schedule, matches, drafts));
     }
 }

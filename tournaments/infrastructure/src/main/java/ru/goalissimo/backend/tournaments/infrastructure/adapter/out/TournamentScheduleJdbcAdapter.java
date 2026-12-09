@@ -20,6 +20,16 @@ import ru.goalissimo.backend.tournaments.domain.model.StadiumDetails;
 @Repository
 public class TournamentScheduleJdbcAdapter implements TournamentScheduleOutPort {
 
+    static final String MATCH_DETAILS =
+            """
+            SELECT m.match_id, m.first_team_id, m.second_team_id,
+                   m.stadium_id, m.start_time, m.end_time, s.title, s.city, s.address, s.capacity,
+                   a.title AS first_team_title, b.title AS second_team_title
+            FROM %s m JOIN stadiums s ON s.stadium_id = m.stadium_id
+            JOIN teams a ON a.team_id = m.first_team_id
+            JOIN teams b ON b.team_id = m.second_team_id
+            """;
+
     private static final String TOURNAMENT = "tournament";
     private static final String BIGINT = "bigint";
 
@@ -105,24 +115,10 @@ public class TournamentScheduleJdbcAdapter implements TournamentScheduleOutPort 
      */
     @Override
     public List<ScheduledMatch> findAll(long tournamentId) {
-        return jdbc.sql(
-                """
-                SELECT m.match_id, m.first_team_id, m.second_team_id,
-                       m.stadium_id, m.start_time, m.end_time, s.title, s.city, s.address, s.capacity,
-                       a.title AS first_team_title, b.title AS second_team_title
-                FROM matches m JOIN stadiums s ON s.stadium_id = m.stadium_id
-                JOIN teams a ON a.team_id = m.first_team_id
-                JOIN teams b ON b.team_id = m.second_team_id
-                WHERE m.tournament_id = :tournament
-                ORDER BY m.start_time, m.match_id
-                """).param(TOURNAMENT, tournamentId)
-                .query((rows, index) -> new ScheduledMatch(rows.getLong("match_id"),
-                        placement(rows), rows.getString("first_team_title"),
-                        rows.getString("second_team_title"),
-                        new StadiumDetails(rows.getString("title"), rows.getString("city"),
-                                rows.getString("address"),
-                                rows.getObject("capacity", Integer.class))))
-                .list();
+        return jdbc.sql(MATCH_DETAILS.formatted("matches")
+                + " WHERE m.tournament_id = :tournament ORDER BY m.start_time, m.match_id")
+                .param(TOURNAMENT, tournamentId)
+                .query((rows, index) -> readMatch(rows)).list();
     }
 
     /**
@@ -144,6 +140,13 @@ public class TournamentScheduleJdbcAdapter implements TournamentScheduleOutPort 
                 )
                 """).param(TOURNAMENT, tournamentId).param("user", userId)
                 .query(Boolean.class).single();
+    }
+
+    static ScheduledMatch readMatch(ResultSet rows) throws SQLException {
+        return new ScheduledMatch(rows.getLong("match_id"), placement(rows),
+                rows.getString("first_team_title"), rows.getString("second_team_title"),
+                new StadiumDetails(rows.getString("title"), rows.getString("city"),
+                        rows.getString("address"), rows.getObject("capacity", Integer.class)));
     }
 
     private static MatchPlacement placement(ResultSet rows) throws SQLException {
