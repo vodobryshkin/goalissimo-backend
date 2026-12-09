@@ -431,12 +431,12 @@ tasks.named("smartDocOpenApi") {
 
         fun teamOperation(
             path: String, method: String, successCode: String, description: String,
-            forbidden: String, vararg errors: Pair<String, String>
+            forbidden: String, vararg errors: Pair<String, String>, hasBody: Boolean = method == "post"
         ): Map<*, *>? {
             @Suppress("UNCHECKED_CAST")
             val operation = (paths[path] as Map<*, *>)[method] as MutableMap<String, Any>
             operation["security"] = listOf(mapOf("bearerAuth" to emptyList<String>()))
-            if (method != "post") {
+            if (!hasBody) {
                 operation.remove("requestBody")
             }
             val pathParameters = Regex("""\{([^}]+)}""").findAll(path).map { match ->
@@ -566,6 +566,62 @@ tasks.named("smartDocOpenApi") {
             "groups" to groups
         ))
         definition(layout)["required"] = listOf("format", "seedOrder", "cupSlots", "groups")
+
+        val stadiumsPath = "/api/v1/tournaments/{tournamentId}/stadiums"
+        val stadiumPath = "$stadiumsPath/{stadiumId}"
+        val windowsPath = "$stadiumPath/windows"
+        val missingTournament = "404" to "Турнир отсутствует"
+        val missingStadium = "404" to "Турнир отсутствует или стадион к нему не привязан"
+        val stadiumOwnerRequired = "Требуется ROLE_ORGANIZER, владение турниром и площадкой"
+        val stadiumResponse = requireNotNull(teamOperation(
+            stadiumsPath, "post", "200", "Привязанный стадион с окнами турнира",
+            organizerRequired, missingTournament
+        ))
+        teamOperation(stadiumsPath, "get", "200", "Стадионы и окна турнира", organizerRequired, missingTournament)
+        teamOperation(
+            windowsPath, "post", "200", "Стадион с пополненным списком окон",
+            organizerRequired, missingStadium
+        )
+        teamOperation(
+            stadiumPath, "put", "200", "Стадион с обновлёнными реквизитами",
+            stadiumOwnerRequired, missingStadium, "409" to "Стадион с такими реквизитами уже существует",
+            hasBody = true
+        )
+
+        @Suppress("UNCHECKED_CAST")
+        fun stadiumRequest(path: String, method: String): Map<*, *> {
+            val operation = (paths[path] as Map<*, *>)[method] as Map<*, *>
+            val body = operation["requestBody"] as MutableMap<String, Any>
+            body["required"] = true
+            media(body).remove("examples")
+            return media(body).getValue("schema") as Map<*, *>
+        }
+
+        val stadiumText = mapOf("type" to "string", "minLength" to 1, "maxLength" to 255)
+        val stadiumCapacity = mapOf("type" to listOf("integer", "null"), "format" to "int32", "minimum" to 0)
+        val stadiumDetails = listOf("title", "city", "address")
+        val createStadium = stadiumRequest(stadiumsPath, "post")
+        val updateStadium = stadiumRequest(stadiumPath, "put")
+        listOf(createStadium, updateStadium, stadiumResponse).forEach { schema ->
+            stadiumDetails.forEach { field -> model(schema)[field] = stadiumText }
+            model(schema)["capacity"] = stadiumCapacity
+            definition(schema)["required"] = stadiumDetails
+        }
+
+        val windowRequest = stadiumRequest(windowsPath, "post")
+        val windowResponse = (model(stadiumResponse)["windows"] as Map<*, *>)["items"] as Map<*, *>
+        listOf(windowRequest, windowResponse).forEach { schema ->
+            model(schema)["start"] = mapOf(
+                "type" to "string", "format" to "date-time", "description" to "Включённая граница окна"
+            )
+            model(schema)["end"] = mapOf(
+                "type" to "string", "format" to "date-time", "description" to "Исключённая граница окна"
+            )
+            definition(schema)["required"] = listOf("start", "end")
+        }
+        model(createStadium)["windows"] = mapOf("type" to listOf("array", "null"), "items" to windowRequest)
+        model(stadiumResponse)["stadiumId"] = positiveId
+        definition(stadiumResponse)["required"] = stadiumDetails + listOf("stadiumId", "windows")
 
         @Suppress("UNCHECKED_CAST")
         val securityComponents = components as MutableMap<String, Any>
