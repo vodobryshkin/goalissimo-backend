@@ -4,7 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Duration;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.awaitility.Awaitility;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,6 +21,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -33,8 +40,11 @@ class TeamManagementHttpTests {
     private static final String COACHES = TEAMS + "/{teamId}/coaches/{coachUserId}";
     private static final String ROSTER = TEAMS + "/{teamId}/roster";
     private static final String ROSTER_PLAYER = ROSTER + "/{playerId}";
+    private static final String SNAPSHOT = "/api/v1/tournaments/{tournamentId}/teams/{teamId}/roster";
     private static final String TEAM_PARAM = "team";
     private static final String COACH_PARAM = "coach";
+    private static final String TOURNAMENT_PARAM = "tournament";
+    private static final String PLAYER_PARAM = "player";
     private static final String ERROR_DETAIL = "$.detail";
     private static final String UNAVAILABLE_TEAM_BODY = "{\"title\":\"Недоступная команда\"}";
     private static final String FIRST_PLAYER = "$.players[0].id";
@@ -46,12 +56,16 @@ class TeamManagementHttpTests {
     private final MockMvc mvc;
     private final JdbcClient jdbc;
     private final JwtAccessTokenIssuer issuer;
+    private final TransactionTemplate transactions;
 
     @Autowired
-    TeamManagementHttpTests(MockMvc mvc, JdbcClient jdbc, JwtAccessTokenIssuer issuer) {
+    TeamManagementHttpTests(
+            MockMvc mvc, JdbcClient jdbc, JwtAccessTokenIssuer issuer, PlatformTransactionManager transactionManager
+    ) {
         this.mvc = mvc;
         this.jdbc = jdbc;
         this.issuer = issuer;
+        this.transactions = new TransactionTemplate(transactionManager);
     }
 
     @Test
@@ -154,7 +168,7 @@ class TeamManagementHttpTests {
         removed.andExpect(status().isOk()).andExpect(jsonPath("$.players").isEmpty());
         removalRetry.andExpect(status().isOk()).andExpect(jsonPath("$.players").isEmpty());
         assertThat(jdbc.sql("SELECT team_id FROM teams_players WHERE player_id = :player")
-                .param("player", playerId).query(Long.class).list()).containsExactly(otherTeamId);
+                .param(PLAYER_PARAM, playerId).query(Long.class).list()).containsExactly(otherTeamId);
     }
 
     @Test
@@ -181,6 +195,103 @@ class TeamManagementHttpTests {
         unknownPlayer.andExpect(status().isNotFound()).andExpect(jsonPath(ERROR_DETAIL).value("PLAYER_NOT_FOUND"));
         assertThat(jdbc.sql("SELECT count(*) FROM teams_players WHERE team_id = :team")
                 .param(TEAM_PARAM, teamId).query(Long.class).single()).isZero();
+    }
+
+    @Test
+    void snapshot_preserves_the_confirmed_players_after_editing_the_team() throws Exception {
+        // Arrange
+        final long tournamentId = tournament("snapshot-organizer");
+        long teamId = team("Заявляемый состав");
+        long coachUserId = user("snapshot-coach");
+        confirm(coach(coachUserId), teamId);
+        enter(tournamentId, teamId);
+        long first = player("snapshot-first");
+        final long second = player("snapshot-second");
+        addToRoster(teamId, first);
+        addToRoster(teamId, second);
+        String auth = bearer(coachUserId, UserRole.ROLE_COACH);
+
+        // Act
+        var request = MockMvcRequestBuilders.put(SNAPSHOT, tournamentId, teamId)
+                .header(HttpHeaders.AUTHORIZATION, auth);
+        var initial = mvc.perform(request);
+        mvc.perform(MockMvcRequestBuilders.delete(ROSTER_PLAYER, teamId, first)
+                .header(HttpHeaders.AUTHORIZATION, auth)).andExpect(status().isOk());
+        var retry = mvc.perform(request);
+
+        // Assert
+        initial.andExpect(status().isOk()).andExpect(jsonPath("$.tournamentId").value(tournamentId))
+                .andExpect(jsonPath("$.teamId").value(teamId)).andExpect(jsonPath("$.playerIds[0]").value(first));
+        retry.andExpect(status().isOk()).andExpect(jsonPath("$.playerIds.length()").value(2))
+                .andExpect(jsonPath("$.playerIds[0]").value(first)).andExpect(jsonPath("$.playerIds[1]").value(second));
+        assertThat(jdbc.sql(
+                """
+                SELECT player_id FROM tournament_team_roster_players WHERE tournament_id = :tournament AND team_id = :team
+                ORDER BY player_id
+                """).param(TOURNAMENT_PARAM, tournamentId).param(TEAM_PARAM, teamId).query(Long.class).list())
+                .containsExactly(first, second);
+    }
+
+    @Test
+    void snapshot_requires_tournament_entry_enough_players_and_a_confirmed_coach() throws Exception {
+        long tournamentId = tournament("snapshot-errors-organizer");
+        long teamId = team("Неполный состав");
+        long coachUserId = user("snapshot-errors-coach");
+        confirm(coach(coachUserId), teamId);
+        var request = MockMvcRequestBuilders.put(SNAPSHOT, tournamentId, teamId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(coachUserId, UserRole.ROLE_COACH));
+        var foreign = MockMvcRequestBuilders.put(SNAPSHOT, tournamentId, teamId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(user("snapshot-foreign"), UserRole.ROLE_COACH));
+
+        var notEntered = mvc.perform(request);
+        enter(tournamentId, teamId);
+        var tooSmall = mvc.perform(request);
+        var forbidden = mvc.perform(foreign);
+
+        notEntered.andExpect(status().isNotFound())
+                .andExpect(jsonPath(ERROR_DETAIL).value("TOURNAMENT_TEAM_NOT_PARTICIPATING"));
+        tooSmall.andExpect(status().isConflict()).andExpect(jsonPath(ERROR_DETAIL).value("TEAM_ROSTER_TOO_SMALL"));
+        forbidden.andExpect(status().isForbidden()).andExpect(jsonPath(ERROR_DETAIL).value("TEAM_COACH_REQUIRED"));
+        assertThat(jdbc.sql("SELECT count(*) FROM tournament_team_roster_players WHERE team_id = :team")
+                .param(TEAM_PARAM, teamId).query(Long.class).single()).isZero();
+    }
+
+    @Test
+    void snapshot_waits_for_a_concurrent_roster_edit_and_copies_the_committed_state() throws Exception {
+        // Arrange
+        long tournamentId = tournament("snapshot-concurrent-organizer");
+        long teamId = team("Одновременное изменение");
+        long coachUserId = user("snapshot-concurrent-coach");
+        confirm(coach(coachUserId), teamId);
+        enter(tournamentId, teamId);
+        long removed = player("snapshot-concurrent-removed");
+        long kept = player("snapshot-concurrent-kept");
+        long added = player("snapshot-concurrent-added");
+        addToRoster(teamId, removed);
+        addToRoster(teamId, kept);
+        var confirmation = MockMvcRequestBuilders.put(SNAPSHOT, tournamentId, teamId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(coachUserId, UserRole.ROLE_COACH));
+        var editing = new CountDownLatch(1);
+
+        // Act
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var edit = executor.submit(() -> transactions.executeWithoutResult(status -> {
+                jdbc.sql("SELECT team_id FROM teams WHERE team_id = :team FOR NO KEY UPDATE")
+                        .param(TEAM_PARAM, teamId).query(Long.class).single();
+                jdbc.sql("DELETE FROM teams_players WHERE team_id = :team AND player_id = :player")
+                        .param(TEAM_PARAM, teamId).param(PLAYER_PARAM, removed).update();
+                editing.countDown();
+                Awaitility.await().atMost(Duration.ofSeconds(8)).until(this::hasRosterLockWaiter);
+                addToRoster(teamId, added);
+            }));
+            assertThat(editing.await(5, TimeUnit.SECONDS)).isTrue();
+            var result = mvc.perform(confirmation).andExpect(status().isOk());
+            edit.get(10, TimeUnit.SECONDS);
+
+            // Assert
+            result.andExpect(jsonPath("$.playerIds.length()").value(2))
+                    .andExpect(jsonPath("$.playerIds[0]").value(kept)).andExpect(jsonPath("$.playerIds[1]").value(added));
+        }
     }
 
     private long user(String username) {
@@ -214,6 +325,35 @@ class TeamManagementHttpTests {
     private void confirm(long coachId, long teamId) {
         jdbc.sql("INSERT INTO teams_coaches (coach_id, team_id) VALUES (:coach, :team)")
                 .param(COACH_PARAM, coachId).param(TEAM_PARAM, teamId).update();
+    }
+
+    private long tournament(String username) {
+        return jdbc.sql(
+                """
+                INSERT INTO tournaments (organizer_id, title, tournament_type, players_per_team, planned_team_count)
+                SELECT organizer_id, 'Кубок', 'CUP', 2, 4 FROM organizers WHERE user_id = :id
+                RETURNING tournament_id
+                """).param("id", organizer(username)).query(Long.class).single();
+    }
+
+    private void enter(long tournamentId, long teamId) {
+        jdbc.sql("INSERT INTO teams_tournaments (tournament_id, team_id) VALUES (:tournament, :team)")
+                .param(TOURNAMENT_PARAM, tournamentId).param(TEAM_PARAM, teamId).update();
+    }
+
+    private void addToRoster(long teamId, long playerId) {
+        jdbc.sql("INSERT INTO teams_players (team_id, player_id) VALUES (:team, :player)")
+                .param(TEAM_PARAM, teamId).param(PLAYER_PARAM, playerId).update();
+    }
+
+    private boolean hasRosterLockWaiter() {
+        return jdbc.sql(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'
+                    AND query LIKE '%FROM teams%FOR NO KEY UPDATE%'
+                )
+                """).query(Boolean.class).single();
     }
 
     private String bearer(long id, UserRole role) {

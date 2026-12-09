@@ -47,6 +47,16 @@ public final class TeamManagementException extends RuntimeException {
         /**
          * Указанный футболист отсутствует.
          */
-        PLAYER_NOT_FOUND
+        PLAYER_NOT_FOUND,
+
+        /**
+         * Команда не включена в выбранный турнир.
+         */
+        TOURNAMENT_TEAM_NOT_PARTICIPATING,
+
+        /**
+         * В составе недостаточно футболистов для утверждения.
+         */
+        TEAM_ROSTER_TOO_SMALL
     }
 }

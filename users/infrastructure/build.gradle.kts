@@ -508,6 +508,17 @@ tasks.named("smartDocOpenApi") {
         definition(playerResponse)["required"] = listOf("id", "displayName")
         model(playerResponse)["id"] = positiveId
 
+        val confirmedRoster = requireNotNull(teamOperation(
+            "$teamsPath/{teamId}/roster", "put", "200", "Утверждённый состав команды", coachRequired,
+            "404" to "Команда отсутствует или не участвует в турнире",
+            "409" to "Футболистов в составе меньше установленного минимума"
+        ))
+        val snapshotFields = model(confirmedRoster)
+        snapshotFields["tournamentId"] = positiveId
+        snapshotFields["teamId"] = positiveId
+        snapshotFields["playerIds"] = mapOf("type" to "array", "items" to positiveId, "minItems" to 1)
+        definition(confirmedRoster)["required"] = listOf("tournamentId", "teamId", "playerIds")
+
         @Suppress("UNCHECKED_CAST")
         val securityComponents = components as MutableMap<String, Any>
         securityComponents["securitySchemes"] = mapOf("bearerAuth" to mapOf(

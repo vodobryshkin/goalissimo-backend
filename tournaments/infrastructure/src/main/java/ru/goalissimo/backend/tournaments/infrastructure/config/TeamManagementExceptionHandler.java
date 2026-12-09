@@ -11,11 +11,14 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import ru.goalissimo.backend.tournaments.application.exception.OrganizerProfileNotFoundException;
 import ru.goalissimo.backend.tournaments.application.exception.TeamManagementException;
 import ru.goalissimo.backend.tournaments.infrastructure.adapter.in.TeamManagementController;
+import ru.goalissimo.backend.tournaments.infrastructure.adapter.in.TournamentRosterController;
 
 /**
  * Преобразует ошибки управления командами в HTTP-ответы.
  */
-@RestControllerAdvice(assignableTypes = TeamManagementController.class)
+@RestControllerAdvice(assignableTypes = {
+    TeamManagementController.class, TournamentRosterController.class
+})
 public class TeamManagementExceptionHandler {
 
     /**
@@ -43,7 +46,8 @@ public class TeamManagementExceptionHandler {
     }
 
     /**
-     * Возвращает 403 при отсутствии связи с тренером или 404 при отсутствии данных.
+     * Возвращает 403 при отсутствии связи с тренером, 404 при отсутствии данных
+     * или 409 при неполном составе.
      *
      * @param failure ошибка операции с командой
      * @return ответ с причиной отказа
@@ -52,7 +56,9 @@ public class TeamManagementExceptionHandler {
     public ProblemDetail teamFailure(TeamManagementException failure) {
         var status = switch (failure.getReason()) {
             case TEAM_COACH_REQUIRED -> HttpStatus.FORBIDDEN;
-            case TEAM_NOT_FOUND, COACH_NOT_FOUND, PLAYER_NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case TEAM_NOT_FOUND, COACH_NOT_FOUND, PLAYER_NOT_FOUND,
+                    TOURNAMENT_TEAM_NOT_PARTICIPATING -> HttpStatus.NOT_FOUND;
+            case TEAM_ROSTER_TOO_SMALL -> HttpStatus.CONFLICT;
         };
         return ProblemDetail.forStatusAndDetail(status, failure.getMessage());
     }

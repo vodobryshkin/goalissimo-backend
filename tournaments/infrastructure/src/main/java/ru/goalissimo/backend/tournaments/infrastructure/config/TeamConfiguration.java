@@ -2,11 +2,14 @@ package ru.goalissimo.backend.tournaments.infrastructure.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import ru.goalissimo.backend.tournaments.application.port.in.ConfirmTournamentRosterInPort;
 import ru.goalissimo.backend.tournaments.application.port.in.TeamRosterInPort;
 import ru.goalissimo.backend.tournaments.application.port.in.TeamSetupInPort;
 import ru.goalissimo.backend.tournaments.application.port.out.FindOrganizerOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TeamRosterOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TeamSetupOutPort;
+import ru.goalissimo.backend.tournaments.application.port.out.TournamentRosterOutPort;
+import ru.goalissimo.backend.tournaments.application.usecase.ConfirmTournamentRosterUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.TeamRosterUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.TeamSetupUseCase;
 
@@ -37,5 +40,20 @@ public class TeamConfiguration {
     @Bean
     public TeamRosterInPort teamRoster(TeamRosterOutPort teams) {
         return new TransactionalTeamRoster(new TeamRosterUseCase(teams));
+    }
+
+    /**
+     * Создаёт входной порт утверждения состава в транзакции.
+     *
+     * @param teams доступ к команде и текущему составу
+     * @param confirmations чтение и сохранение снимка
+     * @return сценарий утверждения состава для турнира
+     */
+    @Bean
+    public ConfirmTournamentRosterInPort confirmTournamentRoster(
+            TeamRosterOutPort teams, TournamentRosterOutPort confirmations
+    ) {
+        return new TransactionalTournamentRoster(
+                new ConfirmTournamentRosterUseCase(teams, confirmations));
     }
 }
