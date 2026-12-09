@@ -1,6 +1,10 @@
 {
   "projectName": "Goalissimo API",
   "serverUrl": "http://localhost:8080",
-  "packageFilters": "ru.goalissimo.backend.users.infrastructure.adapter.in.*",
+  "packageFilters": "ru.goalissimo.backend.users.infrastructure.adapter.in.*,ru.goalissimo.backend.tournaments.infrastructure.adapter.in.*",
+  "sourceCodePaths": [
+    { "path": "tournaments/domain/src/main/java" },
+    { "path": "tournaments/infrastructure/src/main/java" }
+  ],
   "outPath": "./build/docs/openapi"
 }
