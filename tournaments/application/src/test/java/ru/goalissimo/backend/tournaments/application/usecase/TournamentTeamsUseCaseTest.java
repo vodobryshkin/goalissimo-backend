@@ -83,6 +83,7 @@ class TournamentTeamsUseCaseTest {
 
         var order = Mockito.inOrder(teams);
         order.verify(teams).findTournamentForUpdate(TOURNAMENT_ID);
+        order.verify(teams).isDrawConfirmed(TOURNAMENT_ID);
         order.verify(teams).addParticipantIfAbsent(TOURNAMENT_ID, SOUTH.getId());
         order.verify(teams).findParticipants(TOURNAMENT_ID);
         assertThat(result).containsExactly(NORTH, SOUTH);
@@ -176,6 +177,7 @@ class TournamentTeamsUseCaseTest {
 
         assertThat(failure).isExactlyInstanceOf(TournamentTeamNotFoundException.class).hasMessage("TEAM_NOT_FOUND");
         Mockito.verify(teams).findTournamentForUpdate(TOURNAMENT_ID);
+        Mockito.verify(teams).isDrawConfirmed(TOURNAMENT_ID);
         Mockito.verify(teams).addParticipantIfAbsent(TOURNAMENT_ID, SOUTH.getId());
         Mockito.verifyNoMoreInteractions(teams);
     }

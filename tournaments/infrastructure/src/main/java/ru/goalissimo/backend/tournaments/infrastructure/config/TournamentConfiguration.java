@@ -1,5 +1,6 @@
 package ru.goalissimo.backend.tournaments.infrastructure.config;
 
+import java.security.SecureRandom;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -9,11 +10,14 @@ import ru.goalissimo.backend.tournaments.application.port.out.FindOrganizerOutPo
 import ru.goalissimo.backend.tournaments.application.port.out.RemoveTournamentTeamOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.SaveTournamentOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.SubmitTournamentApplicationOutPort;
+import ru.goalissimo.backend.tournaments.application.port.out.TournamentDrawOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TournamentTeamsOutPort;
 import ru.goalissimo.backend.tournaments.application.usecase.CreateTournamentUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.RemoveTournamentTeamUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.SubmitTournamentApplicationUseCase;
+import ru.goalissimo.backend.tournaments.application.usecase.TournamentDrawUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.TournamentTeamsUseCase;
+import ru.goalissimo.backend.tournaments.domain.service.DrawAlgorithm;
 
 /**
  * Подключает прикладные сценарии турниров к адаптерам.
@@ -66,5 +70,23 @@ public class TournamentConfiguration {
     ) {
         var useCase = new SubmitTournamentApplicationUseCase(applications);
         return new TransactionalTournamentApplication(useCase);
+    }
+
+    /**
+     * Создаёт порты жеребьёвки с общей транзакцией на одно изменение.
+     *
+     * @param organizers поиск профиля организатора
+     * @param teams доступ к турниру и списку команд
+     * @param draws хранение жеребьёвки
+     * @return сценарии жеребьёвки и чтения подтверждённого результата для расписания
+     */
+    @Bean
+    public TransactionalTournamentDraw tournamentDraw(
+            FindOrganizerOutPort organizers, TournamentTeamsOutPort teams,
+            TournamentDrawOutPort draws
+    ) {
+        var algorithm = new DrawAlgorithm(new SecureRandom());
+        return new TransactionalTournamentDraw(
+                new TournamentDrawUseCase(organizers, teams, draws, algorithm));
     }
 }

@@ -4,6 +4,8 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import ru.goalissimo.backend.tournaments.application.dto.TournamentTeam;
+import ru.goalissimo.backend.tournaments.application.exception.DrawStateException;
+import ru.goalissimo.backend.tournaments.application.exception.DrawStateException.Reason;
 import ru.goalissimo.backend.tournaments.application.exception.OrganizerProfileNotFoundException;
 import ru.goalissimo.backend.tournaments.application.exception.TournamentNotFoundException;
 import ru.goalissimo.backend.tournaments.application.exception.TournamentTeamNotParticipatingException;
@@ -50,6 +52,9 @@ public class RemoveTournamentTeamUseCase implements RemoveTournamentTeamInPort {
         var tournament = teams.findTournamentForUpdate(tournamentId)
                 .orElseThrow(TournamentNotFoundException::new);
         tournament.checkParticipantChangeAllowed(organizerId, LocalDate.now(clock));
+        if (teams.isDrawConfirmed(tournamentId)) {
+            throw new DrawStateException(Reason.DRAW_ALREADY_CONFIRMED);
+        }
 
         if (!removals.removeParticipant(tournamentId, teamId)) {
             throw new TournamentTeamNotParticipatingException();

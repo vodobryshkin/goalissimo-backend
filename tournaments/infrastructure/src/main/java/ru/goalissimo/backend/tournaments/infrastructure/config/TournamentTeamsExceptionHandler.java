@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import ru.goalissimo.backend.tournaments.application.exception.DrawStateException;
 import ru.goalissimo.backend.tournaments.application.exception.OrganizerProfileNotFoundException;
 import ru.goalissimo.backend.tournaments.application.exception.TournamentNotFoundException;
 import ru.goalissimo.backend.tournaments.application.exception.TournamentTeamNotFoundException;
@@ -61,13 +62,13 @@ public class TournamentTeamsExceptionHandler {
     }
 
     /**
-     * Возвращает 409 при попытке изменить состав начавшегося турнира.
+     * Возвращает 409 после начала турнира или утверждения его жеребьёвки.
      *
-     * @param exception ошибка проверки даты начала
+     * @param exception причина запрета изменения состава
      * @return ответ с кодом причины отказа
      */
-    @ExceptionHandler(TournamentAlreadyStartedException.class)
-    public ProblemDetail alreadyStarted(TournamentAlreadyStartedException exception) {
+    @ExceptionHandler({TournamentAlreadyStartedException.class, DrawStateException.class})
+    public ProblemDetail conflict(RuntimeException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
     }
 }

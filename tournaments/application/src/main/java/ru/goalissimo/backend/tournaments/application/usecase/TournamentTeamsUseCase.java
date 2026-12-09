@@ -5,6 +5,8 @@ import java.time.LocalDate;
 import java.util.List;
 import ru.goalissimo.backend.tournaments.application.dto.TournamentTeam;
 import ru.goalissimo.backend.tournaments.application.dto.TournamentTeamsResult;
+import ru.goalissimo.backend.tournaments.application.exception.DrawStateException;
+import ru.goalissimo.backend.tournaments.application.exception.DrawStateException.Reason;
 import ru.goalissimo.backend.tournaments.application.exception.OrganizerProfileNotFoundException;
 import ru.goalissimo.backend.tournaments.application.exception.TournamentNotFoundException;
 import ru.goalissimo.backend.tournaments.application.port.in.TournamentTeamsInPort;
@@ -45,7 +47,7 @@ public class TournamentTeamsUseCase implements TournamentTeamsInPort {
                 .orElseThrow(TournamentNotFoundException::new);
         tournament.checkOrganizer(organizerId);
 
-        if (tournament.hasStartedBy(LocalDate.now(clock))) {
+        if (tournament.hasStartedBy(LocalDate.now(clock)) || teams.isDrawConfirmed(tournamentId)) {
             return new TournamentTeamsResult(teams.findParticipants(tournamentId), List.of());
         }
         return teams.findSelection(tournamentId);
@@ -60,6 +62,9 @@ public class TournamentTeamsUseCase implements TournamentTeamsInPort {
         var tournament = teams.findTournamentForUpdate(tournamentId)
                 .orElseThrow(TournamentNotFoundException::new);
         tournament.checkParticipantChangeAllowed(organizerId, LocalDate.now(clock));
+        if (teams.isDrawConfirmed(tournamentId)) {
+            throw new DrawStateException(Reason.DRAW_ALREADY_CONFIRMED);
+        }
 
         teams.addParticipantIfAbsent(tournamentId, teamId);
         return List.copyOf(teams.findParticipants(tournamentId));

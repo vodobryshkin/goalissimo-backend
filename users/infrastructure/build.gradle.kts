@@ -371,7 +371,7 @@ tasks.named("smartDocOpenApi") {
                 else -> "Турнир отсутствует"
             })
             if (method != "get") {
-                responses["409"] = problemResponse("Дата начала турнира наступила")
+                responses["409"] = problemResponse("Турнир начался или жеребьёвка уже утверждена")
             }
             @Suppress("UNCHECKED_CAST")
             return media(success)["schema"] as MutableMap<String, Any>

@@ -63,6 +63,20 @@ public class TournamentTeamsJdbcAdapter
      * {@inheritDoc}
      */
     @Override
+    public boolean isDrawConfirmed(long tournamentId) {
+        return jdbc.sql(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM tournament_draws
+                    WHERE tournament_id = :tournamentId AND phase = 'CONFIRMED'
+                )
+                """).param(TOURNAMENT_ID, tournamentId).query(Boolean.class).single();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     public TournamentTeamsResult findSelection(long tournamentId) {
         return jdbc.sql(
                 """
