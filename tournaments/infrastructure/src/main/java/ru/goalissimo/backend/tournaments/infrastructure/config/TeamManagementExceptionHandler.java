@@ -43,13 +43,17 @@ public class TeamManagementExceptionHandler {
     }
 
     /**
-     * Возвращает 404 при отсутствии команды или тренера.
+     * Возвращает 403 при отсутствии связи с тренером или 404 при отсутствии данных.
      *
      * @param failure ошибка операции с командой
      * @return ответ с причиной отказа
      */
     @ExceptionHandler(TeamManagementException.class)
     public ProblemDetail teamFailure(TeamManagementException failure) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, failure.getMessage());
+        var status = switch (failure.getReason()) {
+            case TEAM_COACH_REQUIRED -> HttpStatus.FORBIDDEN;
+            case TEAM_NOT_FOUND, COACH_NOT_FOUND, PLAYER_NOT_FOUND -> HttpStatus.NOT_FOUND;
+        };
+        return ProblemDetail.forStatusAndDetail(status, failure.getMessage());
     }
 }

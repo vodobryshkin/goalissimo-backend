@@ -436,12 +436,16 @@ tasks.named("smartDocOpenApi") {
             @Suppress("UNCHECKED_CAST")
             val operation = (paths[path] as Map<*, *>)[method] as MutableMap<String, Any>
             operation["security"] = listOf(mapOf("bearerAuth" to emptyList<String>()))
-            @Suppress("UNCHECKED_CAST")
-            val parameters = operation["parameters"] as? List<MutableMap<String, Any>>
-            parameters.orEmpty().forEach { parameter ->
-                parameter["schema"] = positiveId
-                parameter["example"] = 1
+            if (method != "post") {
+                operation.remove("requestBody")
             }
+            val pathParameters = Regex("""\{([^}]+)}""").findAll(path).map { match ->
+                mapOf(
+                    "name" to match.groupValues[1], "in" to "path", "required" to true,
+                    "schema" to positiveId, "example" to 1
+                )
+            }.toList()
+            operation["parameters"] = pathParameters
             @Suppress("UNCHECKED_CAST")
             val responses = operation["responses"] as MutableMap<String, Any>
             @Suppress("UNCHECKED_CAST")
@@ -484,6 +488,25 @@ tasks.named("smartDocOpenApi") {
             "Связь тренера с командой подтверждена", organizerRequired,
             "404" to "Команда или профиль тренера отсутствуют"
         )
+
+        val teamRoster = "$teamCatalog/{teamId}/roster"
+        val coachRequired = "Требуется ROLE_COACH и подтверждённая связь с командой"
+        val coachRoster = requireNotNull(teamOperation(
+            teamRoster, "get", "200", "Состав команды и доступные футболисты", coachRequired,
+            "404" to "Команда отсутствует"
+        ))
+        teamOperation(
+            "$teamRoster/{playerId}", "put", "200", "Текущий состав команды", coachRequired,
+            "404" to "Команда или футболист отсутствуют"
+        )
+        teamOperation(
+            "$teamRoster/{playerId}", "delete", "200", "Текущий состав команды", coachRequired,
+            "404" to "Команда отсутствует"
+        )
+        definition(coachRoster)["required"] = listOf("team", "players", "availablePlayers")
+        val playerResponse = (model(coachRoster)["players"] as Map<*, *>)["items"] as Map<*, *>
+        definition(playerResponse)["required"] = listOf("id", "displayName")
+        model(playerResponse)["id"] = positiveId
 
         @Suppress("UNCHECKED_CAST")
         val securityComponents = components as MutableMap<String, Any>

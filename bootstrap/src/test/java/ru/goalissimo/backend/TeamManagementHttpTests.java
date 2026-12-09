@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.Set;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -30,9 +31,13 @@ class TeamManagementHttpTests {
 
     private static final String TEAMS = "/api/v1/teams";
     private static final String COACHES = TEAMS + "/{teamId}/coaches/{coachUserId}";
+    private static final String ROSTER = TEAMS + "/{teamId}/roster";
+    private static final String ROSTER_PLAYER = ROSTER + "/{playerId}";
     private static final String TEAM_PARAM = "team";
+    private static final String COACH_PARAM = "coach";
     private static final String ERROR_DETAIL = "$.detail";
     private static final String UNAVAILABLE_TEAM_BODY = "{\"title\":\"Недоступная команда\"}";
+    private static final String FIRST_PLAYER = "$.players[0].id";
 
     @Container
     @ServiceConnection
@@ -65,7 +70,7 @@ class TeamManagementHttpTests {
         created.andExpect(status().isCreated()).andExpect(jsonPath("$.title").value("Рассвет"));
         long teamId = jdbc.sql("SELECT team_id FROM teams WHERE title = 'Рассвет'").query(Long.class).single();
         jdbc.sql("INSERT INTO coach_team_requests (coach_id, team_id) VALUES (:coach, :team)")
-                .param("coach", coachId).param(TEAM_PARAM, teamId).update();
+                .param(COACH_PARAM, coachId).param(TEAM_PARAM, teamId).update();
         var confirmation = MockMvcRequestBuilders.put(COACHES, teamId, coachUserId)
                 .header(HttpHeaders.AUTHORIZATION, auth);
         var first = mvc.perform(confirmation);
@@ -77,9 +82,9 @@ class TeamManagementHttpTests {
         first.andExpect(status().isNoContent());
         retry.andExpect(status().isNoContent());
         assertThat(jdbc.sql("SELECT team_id FROM teams_coaches WHERE coach_id = :coach")
-                .param("coach", coachId).query(Long.class).list()).containsExactly(teamId);
+                .param(COACH_PARAM, coachId).query(Long.class).list()).containsExactly(teamId);
         assertThat(jdbc.sql("SELECT team_id FROM coach_team_requests WHERE coach_id = :coach")
-                .param("coach", coachId).query(Long.class).optional()).isEmpty();
+                .param(COACH_PARAM, coachId).query(Long.class).optional()).isEmpty();
     }
 
     @Test
@@ -118,6 +123,66 @@ class TeamManagementHttpTests {
                 .param(TEAM_PARAM, teamId).query(Long.class).single()).isZero();
     }
 
+    @Test
+    void roster_reads_candidates_and_keeps_the_player_in_other_teams_after_removal() throws Exception {
+        long coachUserId = user("roster-own-coach");
+        long coachId = coach(coachUserId);
+        long teamId = team("Команда тренера");
+        long otherTeamId = team("Вторая команда тренера");
+        confirm(coachId, teamId);
+        confirm(coachId, otherTeamId);
+        long playerId = player("roster-player");
+        String auth = bearer(coachUserId, UserRole.ROLE_COACH);
+
+        final var initial = mvc.perform(MockMvcRequestBuilders.get(ROSTER, teamId)
+                .header(HttpHeaders.AUTHORIZATION, auth));
+        mvc.perform(MockMvcRequestBuilders.put(ROSTER_PLAYER, otherTeamId, playerId)
+                .header(HttpHeaders.AUTHORIZATION, auth)).andExpect(status().isOk());
+        var request = MockMvcRequestBuilders.put(ROSTER_PLAYER, teamId, playerId)
+                .header(HttpHeaders.AUTHORIZATION, auth);
+        final var first = mvc.perform(request);
+        final var retry = mvc.perform(request);
+        var delete = MockMvcRequestBuilders.delete(ROSTER_PLAYER, teamId, playerId)
+                .header(HttpHeaders.AUTHORIZATION, auth);
+        final var removed = mvc.perform(delete);
+        final var removalRetry = mvc.perform(delete);
+
+        initial.andExpect(status().isOk()).andExpect(jsonPath("$.team.title").value("Команда тренера"))
+                .andExpect(jsonPath("$.availablePlayers[*].displayName").value(Matchers.hasItem("roster-player")));
+        first.andExpect(status().isOk()).andExpect(jsonPath(FIRST_PLAYER).value(playerId));
+        retry.andExpect(status().isOk()).andExpect(jsonPath("$.players.length()").value(1));
+        removed.andExpect(status().isOk()).andExpect(jsonPath("$.players").isEmpty());
+        removalRetry.andExpect(status().isOk()).andExpect(jsonPath("$.players").isEmpty());
+        assertThat(jdbc.sql("SELECT team_id FROM teams_players WHERE player_id = :player")
+                .param("player", playerId).query(Long.class).list()).containsExactly(otherTeamId);
+    }
+
+    @Test
+    void roster_rejects_pending_and_foreign_coaches_and_unknown_players() throws Exception {
+        long teamId = team("Состав с проверкой доступа");
+        long owner = user("roster-owner");
+        confirm(coach(owner), teamId);
+        long pending = user("roster-pending");
+        jdbc.sql("INSERT INTO coach_team_requests (coach_id, team_id) VALUES (:coach, :team)")
+                .param(COACH_PARAM, coach(pending)).param(TEAM_PARAM, teamId).update();
+        long foreign = user("roster-foreign");
+        confirm(coach(foreign), team("Чужая команда"));
+
+        var pendingRead = mvc.perform(MockMvcRequestBuilders.get(ROSTER, teamId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(pending, UserRole.ROLE_COACH)));
+        var foreignDelete = mvc.perform(MockMvcRequestBuilders.delete(ROSTER_PLAYER, teamId, 1)
+                .header(HttpHeaders.AUTHORIZATION, bearer(foreign, UserRole.ROLE_COACH)));
+        var unknownPlayer = mvc.perform(MockMvcRequestBuilders.put(ROSTER_PLAYER, teamId, Long.MAX_VALUE)
+                .header(HttpHeaders.AUTHORIZATION, bearer(owner, UserRole.ROLE_COACH)));
+
+        pendingRead.andExpect(status().isForbidden()).andExpect(jsonPath(ERROR_DETAIL).value("TEAM_COACH_REQUIRED"));
+        foreignDelete.andExpect(status().isForbidden())
+                .andExpect(jsonPath(ERROR_DETAIL).value("TEAM_COACH_REQUIRED"));
+        unknownPlayer.andExpect(status().isNotFound()).andExpect(jsonPath(ERROR_DETAIL).value("PLAYER_NOT_FOUND"));
+        assertThat(jdbc.sql("SELECT count(*) FROM teams_players WHERE team_id = :team")
+                .param(TEAM_PARAM, teamId).query(Long.class).single()).isZero();
+    }
+
     private long user(String username) {
         return jdbc.sql("INSERT INTO users (username, password_hash) VALUES (:name, 'unused') RETURNING user_id")
                 .param("name", username).query(Long.class).single();
@@ -139,6 +204,16 @@ class TeamManagementHttpTests {
     private long team(String title) {
         return jdbc.sql("INSERT INTO teams (title) VALUES (:title) RETURNING team_id")
                 .param("title", title).query(Long.class).single();
+    }
+
+    private long player(String username) {
+        return jdbc.sql("INSERT INTO players (user_id) VALUES (:id) RETURNING player_id")
+                .param("id", user(username)).query(Long.class).single();
+    }
+
+    private void confirm(long coachId, long teamId) {
+        jdbc.sql("INSERT INTO teams_coaches (coach_id, team_id) VALUES (:coach, :team)")
+                .param(COACH_PARAM, coachId).param(TEAM_PARAM, teamId).update();
     }
 
     private String bearer(long id, UserRole role) {
