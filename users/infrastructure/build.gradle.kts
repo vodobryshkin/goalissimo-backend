@@ -714,6 +714,59 @@ tasks.named("smartDocOpenApi") {
         upcomingFields["start"] = mapOf("type" to "string", "format" to "date-time", "description" to "Начало в UTC")
         upcomingFields["end"] = mapOf("type" to "string", "format" to "date-time", "description" to "Окончание в UTC")
 
+        fun matchEventOperation(path: String, description: String, notFound: String): MutableMap<String, Any> {
+            @Suppress("UNCHECKED_CAST")
+            val operation = (paths[path] as Map<*, *>)["get"] as MutableMap<String, Any>
+            operation["security"] = upcoming.getValue("security")
+            @Suppress("UNCHECKED_CAST")
+            val parameters = operation["parameters"] as List<MutableMap<String, Any>>
+            val examples = mapOf("matchId" to 42, "eventId" to 8137)
+            parameters.forEach { parameter ->
+                parameter["required"] = true
+                parameter["schema"] = idSchema
+                parameter["example"] = examples.getValue(parameter["name"] as String)
+            }
+            @Suppress("UNCHECKED_CAST")
+            val responses = operation["responses"] as MutableMap<String, Any>
+            responses["400"] = mapOf("description" to "Идентификаторы должны быть целыми числами формата int64")
+            responses["401"] = upcomingResponses.getValue("401")
+            responses["404"] = mapOf("description" to notFound)
+            @Suppress("UNCHECKED_CAST")
+            val success = responses.getValue("200") as MutableMap<String, Any>
+            success["description"] = description
+            useJsonContent(success)
+            return media(success)
+        }
+
+        val matchEventsPath = "/api/v1/matches/{matchId}/events"
+        val matchEventMedia = matchEventOperation(
+            matchEventsPath,
+            "События в порядке идентификаторов. Для матча без событий возвращается [].",
+            "Опубликованный матч с таким идентификатором отсутствует"
+        )
+        val singleMatchEventMedia = matchEventOperation(
+            "$matchEventsPath/{eventId}",
+            "Событие указанного матча",
+            "Опубликованный матч отсутствует или событие не зарегистрировано в этом матче"
+        )
+        val matchEventList = matchEventMedia["schema"] as Map<*, *>
+        val matchEventItem = matchEventList["items"] as Map<*, *>
+        definition(matchEventItem)["required"] = listOf("id", "playerId", "type", "description")
+        val matchEventFields = model(matchEventItem)
+        matchEventFields["id"] = positiveId + ("description" to "Глобальный идентификатор события")
+        matchEventFields["playerId"] = positiveId + mapOf(
+            "type" to listOf("integer", "null"), "description" to "Идентификатор игрока или null"
+        )
+        val goalEvent = mapOf(
+            "id" to 8137, "playerId" to 18, "type" to "GOAL", "description" to "Гол на 12-й минуте"
+        )
+        matchEventMedia["examples"] = mapOf(
+            "goal" to mapOf("summary" to "Матч с одним голом", "value" to listOf(goalEvent)),
+            "empty" to mapOf("summary" to "У матча ещё нет событий", "value" to emptyList<Any>())
+        )
+        singleMatchEventMedia.remove("examples")
+        singleMatchEventMedia["example"] = goalEvent
+
         val draftsPath = "$schedulePath/drafts"
         val movePath = "$draftsPath/{draftId}/matches/{matchId}"
         val publicationPath = "$draftsPath/{draftId}/publication"
