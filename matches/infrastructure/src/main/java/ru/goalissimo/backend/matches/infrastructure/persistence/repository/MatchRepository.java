@@ -7,6 +7,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import ru.goalissimo.backend.matches.infrastructure.persistence.entity.MatchEntity;
@@ -54,8 +55,35 @@ public interface MatchRepository extends JpaRepository<MatchEntity, Long> {
             Pageable pageable
     );
 
-    /** Блокирует строку матча на время записи событий. */
+    /** Блокирует строку матча на время записи событий или результата. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT m FROM MatchEntity m WHERE m.id = :matchId")
     Optional<MatchEntity> findForUpdate(@Param("matchId") long matchId);
+
+    /** Проверяет владельца турнира и назначенного судью с учётом ролей из JWT. */
+    @Query(value =
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM matches m
+                JOIN tournaments t ON t.tournament_id = m.tournament_id
+                JOIN organizers o ON o.organizer_id = t.organizer_id
+                LEFT JOIN referees r ON r.referee_id = m.referee_id
+                WHERE m.match_id = ?1 AND (
+                    (?3 AND o.user_id = ?2) OR (?4 AND r.user_id = ?2)
+                )
+            )
+            """, nativeQuery = true)
+    boolean canEdit(long matchId, long userId, boolean organizer, boolean referee);
+
+    /** Записывает счёт и время его подтверждения, если счёт изменился. */
+    @Modifying
+    @Query(value =
+            """
+            UPDATE matches
+            SET first_team_score = ?2, second_team_score = ?3, result_confirmed_at = ?4
+            WHERE match_id = ?1 AND (
+                first_team_score IS DISTINCT FROM ?2 OR second_team_score IS DISTINCT FROM ?3
+            )
+            """, nativeQuery = true)
+    void confirmResult(long matchId, int firstTeamScore, int secondTeamScore, Instant confirmedAt);
 }

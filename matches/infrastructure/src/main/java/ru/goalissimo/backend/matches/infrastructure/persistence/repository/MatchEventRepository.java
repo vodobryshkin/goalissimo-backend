@@ -34,21 +34,6 @@ public interface MatchEventRepository extends JpaRepository<MatchEventEntity, Lo
     /** Удаляет событие только из указанного матча. */
     long deleteByMatchIdAndId(long matchId, long eventId);
 
-    /** Проверяет владельца турнира и назначенного судью с учётом ролей из JWT. */
-    @Query(value =
-            """
-            SELECT EXISTS (
-                SELECT 1 FROM matches m
-                JOIN tournaments t ON t.tournament_id = m.tournament_id
-                JOIN organizers o ON o.organizer_id = t.organizer_id
-                LEFT JOIN referees r ON r.referee_id = m.referee_id
-                WHERE m.match_id = ?1 AND (
-                    (?3 AND o.user_id = ?2) OR (?4 AND r.user_id = ?2)
-                )
-            )
-            """, nativeQuery = true)
-    boolean canEdit(long matchId, long userId, boolean organizer, boolean referee);
-
     /** Ищет игрока в подтверждённом составе одной из команд матча. */
     @Query(value =
             """
@@ -60,4 +45,45 @@ public interface MatchEventRepository extends JpaRepository<MatchEventEntity, Lo
             )
             """, nativeQuery = true)
     boolean isRosterPlayer(long matchId, long playerId);
+
+    /** Считает голы по составам команд матча. Автогол засчитывается сопернику. */
+    @Query(value =
+            """
+            WITH goals AS (
+                SELECT m.first_team_id, m.second_team_id,
+                    CASE
+                        WHEN home.player_id IS NOT NULL AND away.player_id IS NULL THEN
+                            CASE WHEN e.type = 'GOAL' THEN m.first_team_id ELSE m.second_team_id END
+                        WHEN away.player_id IS NOT NULL AND home.player_id IS NULL THEN
+                            CASE WHEN e.type = 'GOAL' THEN m.second_team_id ELSE m.first_team_id END
+                    END AS scoring_team_id
+                FROM match_events e
+                JOIN matches m ON m.match_id = e.match_id
+                LEFT JOIN tournament_team_roster_players home
+                    ON home.tournament_id = m.tournament_id
+                    AND home.team_id = m.first_team_id AND home.player_id = e.player_id
+                LEFT JOIN tournament_team_roster_players away
+                    ON away.tournament_id = m.tournament_id
+                    AND away.team_id = m.second_team_id AND away.player_id = e.player_id
+                WHERE e.match_id = ?1 AND e.type IN ('GOAL', 'OWN_GOAL')
+            )
+            SELECT COUNT(*) FILTER (WHERE scoring_team_id = first_team_id) AS "firstTeamGoals",
+                   COUNT(*) FILTER (WHERE scoring_team_id = second_team_id) AS "secondTeamGoals",
+                   COUNT(*) FILTER (WHERE scoring_team_id IS NULL) AS "unresolvedGoals"
+            FROM goals
+            """, nativeQuery = true)
+    GoalCounts countGoals(long matchId);
+
+    /** Результат SQL-подсчёта голов. */
+    interface GoalCounts {
+
+        /** Возвращает число голов первой команды. */
+        long getFirstTeamGoals();
+
+        /** Возвращает число голов второй команды. */
+        long getSecondTeamGoals();
+
+        /** Возвращает число голов без однозначной команды. */
+        long getUnresolvedGoals();
+    }
 }

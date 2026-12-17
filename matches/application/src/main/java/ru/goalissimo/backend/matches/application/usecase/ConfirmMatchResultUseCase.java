@@ -1,0 +1,52 @@
+package ru.goalissimo.backend.matches.application.usecase;
+
+import java.time.Clock;
+import ru.goalissimo.backend.matches.application.dto.MatchEditor;
+import ru.goalissimo.backend.matches.application.exception.MatchResultException;
+import ru.goalissimo.backend.matches.application.exception.MatchResultException.Reason;
+import ru.goalissimo.backend.matches.application.port.in.ConfirmMatchResultInPort;
+import ru.goalissimo.backend.matches.application.port.out.MatchResultOutPort;
+
+/** Фиксирует итоговый счёт после проверки времени матча, доступа и голов. */
+public final class ConfirmMatchResultUseCase implements ConfirmMatchResultInPort {
+
+    private final MatchResultOutPort results;
+    private final Clock clock;
+
+    /** Создаёт сценарий подтверждения результата. */
+    public ConfirmMatchResultUseCase(MatchResultOutPort results, Clock clock) {
+        this.results = results;
+        this.clock = clock;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void confirm(long matchId, MatchEditor editor, int firstTeamScore, int secondTeamScore) {
+        if (!editor.organizer() && !editor.referee()) {
+            throw new MatchResultException(Reason.MATCH_RESULT_FORBIDDEN);
+        }
+        if (firstTeamScore < 0 || secondTeamScore < 0) {
+            throw new MatchResultException(Reason.INVALID_MATCH_SCORE);
+        }
+        results.inWriteTransaction(() -> {
+            var end = results.lockMatchEnd(matchId)
+                    .orElseThrow(() -> new MatchResultException(Reason.MATCH_NOT_FOUND));
+            if (!results.canEdit(matchId, editor)) {
+                throw new MatchResultException(Reason.MATCH_RESULT_FORBIDDEN);
+            }
+            var now = clock.instant();
+            if (now.isBefore(end)) {
+                throw new MatchResultException(Reason.MATCH_NOT_ENDED);
+            }
+            var goals = results.countGoals(matchId);
+            if (goals.unresolvedGoals() > 0) {
+                throw new MatchResultException(Reason.MATCH_GOAL_TEAM_UNRESOLVED);
+            }
+            if (goals.firstTeamGoals() != firstTeamScore
+                    || goals.secondTeamGoals() != secondTeamScore) {
+                throw new MatchResultException(Reason.MATCH_RESULT_SCORE_MISMATCH);
+            }
+            results.confirm(matchId, firstTeamScore, secondTeamScore, now);
+        });
+    }
+}

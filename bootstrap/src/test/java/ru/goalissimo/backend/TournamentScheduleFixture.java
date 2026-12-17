@@ -1,5 +1,6 @@
 package ru.goalissimo.backend;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -64,5 +65,16 @@ final class TournamentScheduleFixture {
         var details = new StadiumDetails(title, "Казань", "Полевая 5", null);
         var command = new CreateTournamentStadiumCommand(details, List.of(windows));
         return stadiums.create(owner, tournament, command).getStadiumId();
+    }
+
+    long publishMatch(long tournament, long stadium, long firstTeam, long secondTeam, OffsetDateTime end) {
+        return jdbc.sql(
+                """
+                INSERT INTO matches (tournament_id, stadium_id, first_team_id, second_team_id, start_time, end_time)
+                VALUES (:tournament, :stadium, :first, :second, :start, :end)
+                RETURNING match_id
+                """).param("tournament", tournament).param("stadium", stadium)
+                .param("first", firstTeam).param("second", secondTeam)
+                .param("start", end.minusHours(1)).param("end", end).query(Long.class).single();
     }
 }

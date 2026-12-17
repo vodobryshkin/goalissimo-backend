@@ -3,10 +3,13 @@ package ru.goalissimo.backend.matches.infrastructure.config;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import ru.goalissimo.backend.matches.application.port.in.ConfirmMatchResultInPort;
 import ru.goalissimo.backend.matches.application.port.in.ListUpcomingMatchesInPort;
 import ru.goalissimo.backend.matches.application.port.in.MatchEventsInPort;
 import ru.goalissimo.backend.matches.application.port.out.FindUpcomingMatchesOutPort;
 import ru.goalissimo.backend.matches.application.port.out.MatchEventsOutPort;
+import ru.goalissimo.backend.matches.application.port.out.MatchResultOutPort;
+import ru.goalissimo.backend.matches.application.usecase.ConfirmMatchResultUseCase;
 import ru.goalissimo.backend.matches.application.usecase.ListUpcomingMatchesUseCase;
 import ru.goalissimo.backend.matches.application.usecase.MatchEventsUseCase;
 
@@ -36,5 +39,11 @@ public class MatchesConfiguration {
     @Bean
     public MatchEventsInPort matchEvents(MatchEventsOutPort events) {
         return new MatchEventsUseCase(events, Clock.systemUTC());
+    }
+
+    /** Подключает сценарий подтверждения результата матча. */
+    @Bean
+    public ConfirmMatchResultInPort confirmMatchResult(MatchResultOutPort results) {
+        return new ConfirmMatchResultUseCase(results, Clock.systemUTC());
     }
 }
