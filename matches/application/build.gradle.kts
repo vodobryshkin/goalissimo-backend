@@ -4,4 +4,5 @@ plugins {
 
 dependencies {
     api(project(":matches-domain"))
+    testImplementation("org.mockito:mockito-core")
 }

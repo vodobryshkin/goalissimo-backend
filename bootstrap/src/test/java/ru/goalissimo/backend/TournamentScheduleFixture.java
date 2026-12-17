@@ -38,12 +38,16 @@ final class TournamentScheduleFixture {
     }
 
     long tournament(long organizer, List<Long> teamIds) {
+        return tournament(organizer, teamIds, "Кубок");
+    }
+
+    long tournament(long organizer, List<Long> teamIds, String title) {
         long id = jdbc.sql(
                 """
                 INSERT INTO tournaments (organizer_id, title, tournament_type, players_per_team, planned_team_count)
-                SELECT organizer_id, 'Кубок', 'CUP', 7, 4 FROM organizers WHERE user_id = :owner
+                SELECT organizer_id, :title, 'CUP', 7, 4 FROM organizers WHERE user_id = :owner
                 RETURNING tournament_id
-                """).param("owner", organizer).query(Long.class).single();
+                """).param("title", title).param("owner", organizer).query(Long.class).single();
         for (long team : teamIds) {
             jdbc.sql("INSERT INTO teams_tournaments (tournament_id, team_id) VALUES (:tournament, :team)")
                     .param("tournament", id).param("team", team).update();
