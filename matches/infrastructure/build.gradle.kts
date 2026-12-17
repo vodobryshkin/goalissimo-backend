@@ -5,6 +5,7 @@ plugins {
 dependencies {
     implementation(project(":matches-application"))
     implementation(project(":tournaments-infrastructure"))
+    implementation(project(":users-infrastructure"))
 
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-validation")

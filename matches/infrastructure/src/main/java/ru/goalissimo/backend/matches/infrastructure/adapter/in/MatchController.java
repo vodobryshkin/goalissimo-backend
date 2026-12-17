@@ -15,10 +15,15 @@ import ru.goalissimo.backend.matches.infrastructure.dto.web.UpcomingMatchReferen
 import ru.goalissimo.backend.matches.infrastructure.dto.web.UpcomingMatchResponse;
 
 /**
- * Ближайшие матчи.
+ * Просмотр матчей.
  */
 @RestController
-public class UpcomingMatchController {
+public class MatchController {
+
+    /**
+     * Путь к списку ближайших матчей.
+     */
+    public static final String UPCOMING_PATH = "/api/v1/matches/upcoming";
 
     private final ListUpcomingMatchesInPort matches;
 
@@ -27,25 +32,26 @@ public class UpcomingMatchController {
      *
      * @param matches сценарий просмотра матчей
      */
-    public UpcomingMatchController(ListUpcomingMatchesInPort matches) {
+    public MatchController(ListUpcomingMatchesInPort matches) {
         this.matches = matches;
     }
 
     /**
      * Список ближайших матчей.
      *
-     * @apiNote Возвращает опубликованные матчи всех турниров с текущего момента
-     *     в порядке возрастания времени начала. Доступно с действительным JWT любой роли.
+     * @apiNote Возвращает опубликованные матчи всех турниров, запланированные на текущий
+     *     момент или позже. Фильтр по названию применяется до пагинации. Матчи отсортированы
+     *     по времени начала, а при одинаковом времени — по идентификатору. Для доступа нужен
+     *     действительный JWT. Подходит любая роль.
      *
-     * @param query часть названия турнира или команды без учёта регистра.
-     *     Пробельная строка не ограничивает список
+     * @param query часть названия турнира или любой из двух команд без учёта регистра.
+     *     Пробелы по краям удаляются. Пустое значение возвращает матчи без поиска
      * @param page номер страницы с нуля, по умолчанию 0
      * @param size размер страницы от 1 до 100, по умолчанию 20
-     * @return 200 со страницей, 400 при ошибке параметров или 401 без действительного JWT
+     * @return 200 со страницей и общим количеством совпадений, 400 при неверном page,
+     *     size или слишком большом смещении, 401 без действительного JWT
      */
-    @GetMapping(
-            value = "/api/v1/matches/upcoming", produces = MediaType.APPLICATION_JSON_VALUE
-    )
+    @GetMapping(value = UPCOMING_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
     public UpcomingMatchPageResponse list(
             @RequestParam(name = "query", required = false, defaultValue = "") String query,
             @RequestParam(name = "page", required = false, defaultValue = "0") @Min(0) int page,
@@ -57,7 +63,7 @@ public class UpcomingMatchController {
         }
         var result = matches.list(query, page, size);
         return new UpcomingMatchPageResponse(
-                result.items().stream().map(UpcomingMatchController::response).toList(),
+                result.items().stream().map(MatchController::response).toList(),
                 result.page(), result.size(), result.totalElements(), result.totalPages()
         );
     }
