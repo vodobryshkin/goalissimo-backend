@@ -35,6 +35,6 @@ public class MatchesConfiguration {
      */
     @Bean
     public MatchEventsInPort matchEvents(MatchEventsOutPort events) {
-        return new MatchEventsUseCase(events);
+        return new MatchEventsUseCase(events, Clock.systemUTC());
     }
 }

@@ -1,25 +1,33 @@
 package ru.goalissimo.backend.matches.application.usecase;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
+import ru.goalissimo.backend.matches.application.dto.MatchEventChanges;
+import ru.goalissimo.backend.matches.application.dto.MatchEventEditor;
+import ru.goalissimo.backend.matches.application.exception.MatchEventEditException;
+import ru.goalissimo.backend.matches.application.exception.MatchEventEditException.Reason;
 import ru.goalissimo.backend.matches.application.port.in.MatchEventsInPort;
 import ru.goalissimo.backend.matches.application.port.out.MatchEventsOutPort;
 import ru.goalissimo.backend.matches.domain.model.MatchEvent;
 
 /**
- * Сценарии просмотра событий опубликованного матча.
+ * Сценарии просмотра и записи событий опубликованного матча.
  */
 public final class MatchEventsUseCase implements MatchEventsInPort {
 
     private final MatchEventsOutPort events;
+    private final Clock clock;
 
     /**
      * Создаёт сценарии чтения событий.
      *
      * @param events хранилище событий матчей
+     * @param clock источник текущего времени
      */
-    public MatchEventsUseCase(MatchEventsOutPort events) {
+    public MatchEventsUseCase(MatchEventsOutPort events, Clock clock) {
         this.events = events;
+        this.clock = clock;
     }
 
     /** {@inheritDoc} */
@@ -36,5 +44,76 @@ public final class MatchEventsUseCase implements MatchEventsInPort {
     @Override
     public Optional<MatchEvent> get(long matchId, long eventId) {
         return events.findById(matchId, eventId);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public MatchEvent create(long matchId, MatchEventEditor editor, MatchEventChanges changes) {
+        return events.inWriteTransaction(() -> {
+            checkEditing(matchId, editor);
+            if (changes.type() == null || changes.description() == null) {
+                throw new MatchEventEditException(Reason.INVALID_MATCH_EVENT);
+            }
+            validateFields(matchId, changes.playerId(), changes.description());
+            return events.create(
+                    matchId, changes.playerId(), changes.type(), changes.description());
+        });
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public MatchEvent update(
+            long matchId, long eventId, MatchEventEditor editor, MatchEventChanges changes
+    ) {
+        return events.inWriteTransaction(() -> {
+            checkEditing(matchId, editor);
+            var event = events.findById(matchId, eventId)
+                    .orElseThrow(() -> new MatchEventEditException(Reason.MATCH_EVENT_NOT_FOUND));
+            if (!changes.playerSpecified() && changes.type() == null
+                    && changes.description() == null) {
+                throw new MatchEventEditException(Reason.INVALID_MATCH_EVENT);
+            }
+            Long playerId = changes.playerSpecified() ? changes.playerId() : event.playerId();
+            var type = changes.type() == null ? event.type() : changes.type();
+            String description = changes.description() == null
+                    ? event.description() : changes.description();
+            validateFields(matchId, changes.playerId(), description);
+            return events.update(new MatchEvent(eventId, matchId, playerId, type, description));
+        });
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void delete(long matchId, long eventId, MatchEventEditor editor) {
+        events.inWriteTransaction(() -> {
+            checkEditing(matchId, editor);
+            if (events.delete(matchId, eventId) == 0) {
+                throw new MatchEventEditException(Reason.MATCH_EVENT_NOT_FOUND);
+            }
+            return null;
+        });
+    }
+
+    private void checkEditing(long matchId, MatchEventEditor editor) {
+        if (!editor.organizer() && !editor.referee()) {
+            throw new MatchEventEditException(Reason.MATCH_EVENT_FORBIDDEN);
+        }
+        var start = events.lockMatchStart(matchId)
+                .orElseThrow(() -> new MatchEventEditException(Reason.MATCH_NOT_FOUND));
+        if (!events.canEdit(matchId, editor)) {
+            throw new MatchEventEditException(Reason.MATCH_EVENT_FORBIDDEN);
+        }
+        if (clock.instant().isBefore(start)) {
+            throw new MatchEventEditException(Reason.MATCH_NOT_STARTED);
+        }
+    }
+
+    private void validateFields(long matchId, Long playerId, String description) {
+        if (description.isBlank()) {
+            throw new MatchEventEditException(Reason.INVALID_MATCH_EVENT);
+        }
+        if (playerId != null && !events.isRosterPlayer(matchId, playerId)) {
+            throw new MatchEventEditException(Reason.PLAYER_NOT_IN_MATCH_ROSTER);
+        }
     }
 }

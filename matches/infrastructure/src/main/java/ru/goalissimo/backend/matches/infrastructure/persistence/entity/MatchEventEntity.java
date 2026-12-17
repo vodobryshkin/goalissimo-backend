@@ -45,4 +45,21 @@ public class MatchEventEntity {
 
     @Column(name = "description", nullable = false)
     private String description;
+
+    /** Создаёт событие опубликованного матча. */
+    public static MatchEventEntity create(
+            MatchEntity match, PlayerEntity player, MatchEventType type, String description
+    ) {
+        var event = new MatchEventEntity();
+        event.match = match;
+        event.update(player, type, description);
+        return event;
+    }
+
+    /** Применяет изменения к записи. */
+    public void update(PlayerEntity player, MatchEventType type, String description) {
+        this.player = player;
+        this.type = type;
+        this.description = description;
+    }
 }
