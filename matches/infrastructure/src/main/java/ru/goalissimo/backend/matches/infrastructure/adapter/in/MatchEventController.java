@@ -55,18 +55,19 @@ public class MatchEventController {
     }
 
     /**
-     * Список событий матча.
+     * Возвращает список событий матча.
      *
      * @apiNote Возвращает все сохранённые события опубликованного матча в порядке возрастания
      *     идентификатора. Для матча без событий возвращается пустой массив. Для доступа нужен
      *     действительный JWT. Подходит любая роль.
      *
-     * @param matchId идентификатор опубликованного матча из расписания
-     * @return 200 с массивом событий, 400 если matchId не является целым числом формата int64,
-     *     401 без действительного JWT, 404 если матч отсутствует
+     * @param matchId положительный идентификатор опубликованного матча из расписания
+     * @return 200 с массивом событий, в том числе пустым, 400 если matchId не является
+     *     положительным целым числом формата int64, 401 без действительного JWT,
+     *     404 если матч отсутствует
      */
     @GetMapping(value = EVENTS_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
-    public List<MatchEventResponse> list(@PathVariable(MATCH_ID) long matchId) {
+    public List<MatchEventResponse> list(@PathVariable(MATCH_ID) @Positive long matchId) {
         return events.list(matchId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "MATCH_NOT_FOUND"))
@@ -74,19 +75,21 @@ public class MatchEventController {
     }
 
     /**
-     * Одно событие матча.
+     * Возвращает одно событие матча.
      *
      * @apiNote Возвращает событие, зарегистрированное в указанном опубликованном матче.
      *     Для доступа нужен действительный JWT. Подходит любая роль.
      *
-     * @param matchId идентификатор опубликованного матча из расписания
-     * @param eventId идентификатор события из списка событий
-     * @return 200 с событием, 400 при некорректном идентификаторе, 401 без действительного JWT,
-     *     404 если в указанном матче нет такого события
+     * @param matchId положительный идентификатор опубликованного матча из расписания
+     * @param eventId положительный идентификатор события из списка событий
+     * @return 200 с событием, 400 если любой из идентификаторов не является положительным
+     *     целым числом формата int64, 401 без действительного JWT, 404 если матч или событие
+     *     отсутствует либо событие принадлежит другому матчу
      */
     @GetMapping(value = EVENT_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
     public MatchEventResponse get(
-            @PathVariable(MATCH_ID) long matchId, @PathVariable(EVENT_ID) long eventId
+            @PathVariable(MATCH_ID) @Positive long matchId,
+            @PathVariable(EVENT_ID) @Positive long eventId
     ) {
         return events.get(matchId, eventId).map(MatchEventController::response)
                 .orElseThrow(() -> new ResponseStatusException(
