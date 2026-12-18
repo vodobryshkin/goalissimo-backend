@@ -17,6 +17,7 @@ dependencies {
     implementation(project(":users-application"))
     implementation(project(":users-infrastructure"))
     implementation(project(":tournaments-infrastructure"))
+    implementation(project(":matches-infrastructure"))
 
     implementation(
         "org.springframework.boot:spring-boot-starter"

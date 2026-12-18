@@ -666,6 +666,54 @@ tasks.named("smartDocOpenApi") {
         }
         describeScheduledMatch(scheduleResult["items"] as Map<*, *>)
 
+        @Suppress("UNCHECKED_CAST")
+        val upcoming = (paths["/api/v1/matches/upcoming"] as Map<*, *>)["get"] as MutableMap<String, Any>
+        upcoming["security"] = listOf(mapOf("bearerAuth" to emptyList<String>()))
+        val upcomingParameters = mapOf(
+            "query" to mapOf("type" to "string"),
+            "page" to mapOf("type" to "integer", "format" to "int32", "minimum" to 0, "default" to 0),
+            "size" to mapOf("type" to "integer", "format" to "int32", "minimum" to 1, "maximum" to 100, "default" to 20)
+        )
+        (upcoming["parameters"] as List<*>).forEach { parameter ->
+            @Suppress("UNCHECKED_CAST")
+            val queryParameter = parameter as MutableMap<String, Any>
+            queryParameter["required"] = false
+            queryParameter["schema"] = upcomingParameters.getValue(queryParameter["name"] as String)
+        }
+        @Suppress("UNCHECKED_CAST")
+        val upcomingResponses = upcoming["responses"] as MutableMap<String, Any>
+        upcomingResponses["400"] = mapOf(
+            "description" to "Некорректные page или size либо смещение превышает 2147483647"
+        )
+        upcomingResponses["401"] = mapOf("description" to "Требуется действительный JWT любой роли")
+        @Suppress("UNCHECKED_CAST")
+        val upcomingSuccess = upcomingResponses.getValue("200") as MutableMap<String, Any>
+        upcomingSuccess["description"] = "Страница ближайших матчей. Для пустой страницы items содержит []."
+        useJsonContent(upcomingSuccess)
+        val upcomingMedia = media(upcomingSuccess)
+        upcomingMedia.remove("examples")
+        val upcomingPage = upcomingMedia["schema"] as Map<*, *>
+        val upcomingPageFields = model(upcomingPage)
+        definition(upcomingPage)["required"] = listOf("items", "page", "size", "totalElements", "totalPages")
+        val nonNegativeInteger = mapOf("type" to "integer", "format" to "int32", "minimum" to 0)
+        upcomingPageFields["page"] = nonNegativeInteger
+        upcomingPageFields["size"] = mapOf("type" to "integer", "format" to "int32", "minimum" to 1, "maximum" to 100)
+        upcomingPageFields["totalElements"] = mapOf("type" to "integer", "format" to "int64", "minimum" to 0)
+        upcomingPageFields["totalPages"] = nonNegativeInteger
+        val upcomingItems = (upcomingPageFields["items"] as Map<*, *>)["items"] as Map<*, *>
+        val upcomingFields = model(upcomingItems)
+        definition(upcomingItems)["required"] = listOf(
+            "id", "tournament", "firstTeam", "secondTeam", "stadium", "start", "end"
+        )
+        upcomingFields["id"] = positiveId
+        listOf("tournament", "firstTeam", "secondTeam", "stadium").forEach { field ->
+            val reference = upcomingFields.getValue(field) as Map<*, *>
+            definition(reference)["required"] = listOf("id", "title")
+            model(reference)["id"] = positiveId
+        }
+        upcomingFields["start"] = mapOf("type" to "string", "format" to "date-time", "description" to "Начало в UTC")
+        upcomingFields["end"] = mapOf("type" to "string", "format" to "date-time", "description" to "Окончание в UTC")
+
         val draftsPath = "$schedulePath/drafts"
         val movePath = "$draftsPath/{draftId}/matches/{matchId}"
         val publicationPath = "$draftsPath/{draftId}/publication"
