@@ -33,6 +33,7 @@ import ru.goalissimo.backend.users.infrastructure.adapter.out.JwtAccessTokenIssu
 class MatchResultsReadHttpTests {
 
     private static final String RESULTS_PATH = "/api/v1/matches/results";
+    private static final String DETAIL_PATH = "/api/v1/matches/{matchId}";
     private static final String FIRST_ID = "$.items[0].id";
     private static final String TOTAL_COUNT = "$.totalElements";
 
@@ -110,6 +111,50 @@ class MatchResultsReadHttpTests {
         assertThat(List.of(anonymous, invalid)).containsExactly(401, 400);
     }
 
+    @Test
+    void shows_the_card_and_includes_score_only_for_a_finished_match_with_a_result() throws Exception {
+        long owner = fixtures.organizer("completed-detail-owner");
+        long home = fixtures.team("Восток");
+        long away = fixtures.team("Юг");
+        long tournament = fixtures.tournament(owner, List.of(home, away), "Детали матча");
+        long stadium = fixtures.attachStadium(owner, tournament, "Поле");
+        OffsetDateTime end = OffsetDateTime.now(ZoneOffset.UTC).withNano(0).minusHours(1);
+        long finished = fixtures.publishMatch(tournament, stadium, home, away, end);
+        long upcoming = fixtures.publishMatch(tournament, stadium, away, home, end.plusDays(2));
+        String auth = bearer(owner, UserRole.ROLE_COACH);
+
+        mvc.perform(detail(finished, auth)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.score").doesNotHaveJsonPath());
+        confirmScore(finished);
+        confirmScore(upcoming);
+        mvc.perform(detail(upcoming, auth)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.score").doesNotHaveJsonPath());
+        var result = mvc.perform(detail(finished, auth)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(finished))
+                .andExpect(jsonPath("$.tournament.id").value(tournament))
+                .andExpect(jsonPath("$.firstTeam.title").value("Восток"))
+                .andExpect(jsonPath("$.secondTeam.title").value("Юг"))
+                .andExpect(jsonPath("$.stadium.id").value(stadium))
+                .andExpect(jsonPath("$.start").value(end.minusHours(1).toInstant().toString()))
+                .andExpect(jsonPath("$.end").value(end.toInstant().toString()))
+                .andExpect(jsonPath("$.score.firstTeamScore").value(0))
+                .andExpect(jsonPath("$.score.secondTeamScore").value(0))
+                .andReturn().getResponse();
+
+        assertThat(result.getContentType()).isEqualTo("application/json");
+    }
+
+    @Test
+    void requires_jwt_and_distinguishes_invalid_and_missing_match_ids() throws Exception {
+        int anonymous = mvc.perform(get(DETAIL_PATH, Long.MAX_VALUE)).andReturn().getResponse().getStatus();
+        long user = fixtures.user("completed-detail-viewer");
+        String auth = bearer(user, UserRole.ROLE_REFEREE);
+        int invalid = mvc.perform(detail(0, auth)).andReturn().getResponse().getStatus();
+        int missing = mvc.perform(detail(Long.MAX_VALUE, auth)).andReturn().getResponse().getStatus();
+
+        assertThat(List.of(anonymous, invalid, missing)).containsExactly(401, 400, 404);
+    }
+
     private void confirmScore(long match) {
         jdbc.sql(
                 """
@@ -125,5 +170,9 @@ class MatchResultsReadHttpTests {
     private static MockHttpServletRequestBuilder searchPage(String auth, String page) {
         return get(RESULTS_PATH).header(HttpHeaders.AUTHORIZATION, auth)
                 .param("query", "  пОЛИТЕХ  ").param("page", page).param("size", "1");
+    }
+
+    private static MockHttpServletRequestBuilder detail(long match, String auth) {
+        return get(DETAIL_PATH, match).header(HttpHeaders.AUTHORIZATION, auth);
     }
 }

@@ -1,11 +1,13 @@
 package ru.goalissimo.backend.matches.application.usecase;
 
 import java.time.Clock;
+import java.util.Optional;
+import ru.goalissimo.backend.matches.application.dto.MatchDetails;
 import ru.goalissimo.backend.matches.application.dto.MatchPage;
 import ru.goalissimo.backend.matches.application.port.in.ReadMatchCatalogInPort;
 import ru.goalissimo.backend.matches.application.port.out.ReadMatchCatalogOutPort;
 
-/** Загружает подтверждённые результаты матчей. */
+/** Загружает подтверждённые результаты и карточки матчей. */
 public final class ReadMatchCatalogUseCase implements ReadMatchCatalogInPort {
 
     private final ReadMatchCatalogOutPort matches;
@@ -28,4 +30,9 @@ public final class ReadMatchCatalogUseCase implements ReadMatchCatalogInPort {
         return matches.findResults(clock.instant(), query.strip(), page, size);
     }
 
+    /** {@inheritDoc} */
+    @Override
+    public Optional<MatchDetails> findById(long matchId) {
+        return matches.findById(matchId, clock.instant());
+    }
 }

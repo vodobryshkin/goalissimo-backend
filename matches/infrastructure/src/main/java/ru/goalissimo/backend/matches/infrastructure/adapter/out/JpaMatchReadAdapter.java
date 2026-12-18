@@ -1,6 +1,7 @@
 package ru.goalissimo.backend.matches.infrastructure.adapter.out;
 
 import java.time.Instant;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
@@ -44,6 +45,13 @@ public class JpaMatchReadAdapter implements FindUpcomingMatchesOutPort, ReadMatc
         var matchesPage = matches.findResults(
                 endedBy, titlePattern(query), PageRequest.of(page, size));
         return matchPage(matchesPage, true);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public Optional<MatchDetails> findById(long matchId, Instant now) {
+        return matches.findDetailsById(matchId)
+                .map(entity -> match(entity, !entity.getEnd().isAfter(now)));
     }
 
     private static String titlePattern(String query) {

@@ -2,9 +2,11 @@ package ru.goalissimo.backend.matches.infrastructure.adapter.in;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -30,6 +32,9 @@ public class MatchController {
     /** Путь к списку завершённых матчей с подтверждённым счётом. */
     public static final String RESULTS_PATH = "/api/v1/matches/results";
 
+    /** Путь к карточке опубликованного матча. */
+    public static final String MATCH_PATH = "/api/v1/matches/{matchId}";
+
     private final ListUpcomingMatchesInPort upcomingMatches;
     private final ReadMatchCatalogInPort matches;
 
@@ -37,7 +42,7 @@ public class MatchController {
      * Создаёт контроллер просмотра матчей.
      *
      * @param upcomingMatches сценарий просмотра ближайших матчей
-     * @param matches сценарий просмотра результатов матчей
+     * @param matches сценарии просмотра результатов и карточек матчей
      */
     public MatchController(
             ListUpcomingMatchesInPort upcomingMatches, ReadMatchCatalogInPort matches
@@ -96,6 +101,24 @@ public class MatchController {
     ) {
         validateOffset(page, size);
         return pageResponse(matches.listResults(query, page, size));
+    }
+
+    /**
+     * Карточка опубликованного матча.
+     *
+     * @apiNote Возвращает карточку матча по идентификатору независимо от времени начала.
+     *     Если матч завершился и итоговый счёт подтверждён, в карточке есть поле score.
+     *     Для доступа нужен действительный JWT любой роли.
+     *
+     * @param matchId идентификатор опубликованного матча
+     * @return 200 с карточкой, 400 при неверном идентификаторе, 401 без действительного JWT,
+     *     404 если матч отсутствует
+     */
+    @GetMapping(value = MATCH_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
+    public MatchResponse findById(@PathVariable("matchId") @Positive long matchId) {
+        return matches.findById(matchId).map(MatchController::response)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "MATCH_NOT_FOUND"));
     }
 
     private static void validateOffset(int page, int size) {

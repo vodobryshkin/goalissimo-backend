@@ -739,7 +739,9 @@ tasks.named("smartDocOpenApi") {
             )))
         ))
 
-        fun matchEventOperation(path: String, description: String, notFound: String): MutableMap<String, Any> {
+        fun matchItemOperation(
+            path: String, description: String, notFound: String, positiveIdentifiers: Boolean = false
+        ): MutableMap<String, Any> {
             @Suppress("UNCHECKED_CAST")
             val operation = (paths[path] as Map<*, *>)["get"] as MutableMap<String, Any>
             operation["security"] = upcoming.getValue("security")
@@ -748,12 +750,16 @@ tasks.named("smartDocOpenApi") {
             val examples = mapOf("matchId" to 42, "eventId" to 8137)
             parameters.forEach { parameter ->
                 parameter["required"] = true
-                parameter["schema"] = idSchema
+                parameter["schema"] = if (positiveIdentifiers) positiveId else idSchema
                 parameter["example"] = examples.getValue(parameter["name"] as String)
             }
             @Suppress("UNCHECKED_CAST")
             val responses = operation["responses"] as MutableMap<String, Any>
-            responses["400"] = mapOf("description" to "Идентификаторы должны быть целыми числами формата int64")
+            responses["400"] = mapOf("description" to if (positiveIdentifiers) {
+                "matchId должен быть положительным целым числом формата int64"
+            } else {
+                "Идентификаторы должны быть целыми числами формата int64"
+            })
             responses["401"] = upcomingResponses.getValue("401")
             responses["404"] = mapOf("description" to notFound)
             @Suppress("UNCHECKED_CAST")
@@ -763,13 +769,19 @@ tasks.named("smartDocOpenApi") {
             return media(success)
         }
 
+        val matchDetailsMedia = matchItemOperation(
+            "/api/v1/matches/{matchId}", "Карточка матча. Завершённый матч с подтверждённым счётом содержит score.",
+            "Опубликованный матч отсутствует", positiveIdentifiers = true
+        )
+        matchDetailsMedia.remove("examples")
+
         val matchEventsPath = "/api/v1/matches/{matchId}/events"
-        val matchEventMedia = matchEventOperation(
+        val matchEventMedia = matchItemOperation(
             matchEventsPath,
             "События в порядке идентификаторов. Для матча без событий возвращается [].",
             "Опубликованный матч с таким идентификатором отсутствует"
         )
-        val singleMatchEventMedia = matchEventOperation(
+        val singleMatchEventMedia = matchItemOperation(
             "$matchEventsPath/{eventId}",
             "Событие указанного матча",
             "Опубликованный матч отсутствует или событие не зарегистрировано в этом матче"

@@ -50,7 +50,7 @@ public class MatchesConfiguration {
         return new ConfirmMatchResultUseCase(results, Clock.systemUTC());
     }
 
-    /** Подключает чтение результатов опубликованных матчей. */
+    /** Подключает чтение результатов и карточек опубликованных матчей. */
     @Bean
     public ReadMatchCatalogInPort readMatchCatalog(ReadMatchCatalogOutPort matches) {
         return new ReadMatchCatalogUseCase(matches, Clock.systemUTC());

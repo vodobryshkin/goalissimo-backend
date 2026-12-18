@@ -73,6 +73,11 @@ public interface MatchRepository extends JpaRepository<MatchEntity, Long> {
             Pageable pageable
     );
 
+    /** Читает карточку одного опубликованного матча. */
+    @EntityGraph(attributePaths = {"tournament", "firstTeam", "secondTeam", "stadium"})
+    @Query("SELECT m FROM MatchEntity m WHERE m.id = :matchId")
+    Optional<MatchEntity> findDetailsById(@Param("matchId") long matchId);
+
     /** Блокирует строку матча на время записи событий или результата. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT m FROM MatchEntity m WHERE m.id = :matchId")
