@@ -54,7 +54,6 @@ class MatchRefereePostgresTests {
 
     private static int referee(TournamentScheduleFixture fixtures, String name) {
         long user = fixtures.user(name);
-        fixtures.grantRefereeRole(user);
-        return fixtures.refereeProfile(user);
+        return fixtures.eligibleReferee(user);
     }
 }

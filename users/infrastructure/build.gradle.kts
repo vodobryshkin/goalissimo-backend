@@ -703,7 +703,13 @@ tasks.named("smartDocOpenApi") {
         val upcomingItems = (upcomingPageFields["items"] as Map<*, *>)["items"] as Map<*, *>
         val upcomingFields = model(upcomingItems)
         definition(upcomingItems)["required"] = listOf(
-            "id", "tournament", "firstTeam", "secondTeam", "stadium", "start", "end"
+            "id", "tournament", "firstTeam", "secondTeam", "stadium", "refereeId", "start", "end"
+        )
+        val refereeProfileId = positiveId + mapOf(
+            "format" to "int32", "description" to "Идентификатор профиля судьи (referees.referee_id)"
+        )
+        upcomingFields["refereeId"] = refereeProfileId + mapOf(
+            "type" to listOf("integer", "null"), "description" to "ID профиля судьи или null до назначения"
         )
         upcomingFields["id"] = positiveId
         listOf("tournament", "firstTeam", "secondTeam", "stadium").forEach { field ->
@@ -774,6 +780,7 @@ tasks.named("smartDocOpenApi") {
             "Опубликованный матч отсутствует", positiveIdentifiers = true
         )
         matchDetailsMedia.remove("examples")
+        matchDetailsMedia["schema"] = upcomingItems
 
         val matchEventsPath = "/api/v1/matches/{matchId}/events"
         val matchEventMedia = matchItemOperation(
@@ -820,6 +827,16 @@ tasks.named("smartDocOpenApi") {
             media(body)["schema"] = mapOf("type" to "object", "properties" to matchEventFields.filterKeys { it != "id" }) +
                 if (method == "post") mapOf("required" to listOf("type", "description")) else mapOf("minProperties" to 1)
         }
+
+        val matchRefereePath = "/api/v1/matches/{matchId}/referee"
+        teamOperation(
+            matchRefereePath, "put", "204", "Судья назначен", "Требуется владелец турнира с ROLE_ORGANIZER",
+            "404" to "MATCH_NOT_FOUND или REFEREE_NOT_FOUND — отсутствует матч или профиль судьи",
+            "409" to "REFEREE_ROLE_REQUIRED — у владельца профиля нет ROLE_REFEREE", hasBody = true
+        )
+        val refereeRequest = requiredRequestSchema(matchRefereePath, "put")
+        definition(refereeRequest)["required"] = listOf("refereeId")
+        model(refereeRequest)["refereeId"] = refereeProfileId
 
         val matchResultPath = "/api/v1/matches/{matchId}/result"
         teamOperation(

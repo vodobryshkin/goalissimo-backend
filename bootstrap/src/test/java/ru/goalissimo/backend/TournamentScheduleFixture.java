@@ -41,9 +41,10 @@ final class TournamentScheduleFixture {
                 """).param("user", userId).query(Integer.class).single();
     }
 
-    void grantRefereeRole(long userId) {
+    int eligibleReferee(long userId) {
         jdbc.sql("INSERT INTO authorities (user_id, authority_title) VALUES (:user, 'ROLE_REFEREE')")
                 .param("user", userId).update();
+        return refereeProfile(userId);
     }
 
     long team(String title) {
