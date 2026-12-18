@@ -5,6 +5,7 @@
   "sourceCodePaths": [
     { "path": "tournaments/domain/src/main/java" },
     { "path": "tournaments/infrastructure/src/main/java" },
+    { "path": "matches/domain/src/main/java" },
     { "path": "matches/infrastructure/src/main/java" }
   ],
   "outPath": "./build/docs/openapi"

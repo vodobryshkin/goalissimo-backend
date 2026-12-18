@@ -4,8 +4,11 @@ import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import ru.goalissimo.backend.matches.application.port.in.ListUpcomingMatchesInPort;
+import ru.goalissimo.backend.matches.application.port.in.MatchEventsInPort;
 import ru.goalissimo.backend.matches.application.port.out.FindUpcomingMatchesOutPort;
+import ru.goalissimo.backend.matches.application.port.out.MatchEventsOutPort;
 import ru.goalissimo.backend.matches.application.usecase.ListUpcomingMatchesUseCase;
+import ru.goalissimo.backend.matches.application.usecase.MatchEventsUseCase;
 
 /**
  * Подключает прикладные сценарии матчей к Spring.
@@ -22,5 +25,16 @@ public class MatchesConfiguration {
     @Bean
     public ListUpcomingMatchesInPort listUpcomingMatches(FindUpcomingMatchesOutPort matches) {
         return new ListUpcomingMatchesUseCase(matches, Clock.systemUTC());
+    }
+
+    /**
+     * Создаёт сценарии просмотра событий матча.
+     *
+     * @param events хранилище событий матчей
+     * @return сценарии чтения событий
+     */
+    @Bean
+    public MatchEventsInPort matchEvents(MatchEventsOutPort events) {
+        return new MatchEventsUseCase(events);
     }
 }

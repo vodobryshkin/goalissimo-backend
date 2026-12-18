@@ -50,3 +50,6 @@ databaseChangeLog:
   - include:
       file: 017-create-schedule-drafts.sql
       relativeToChangelogFile: true
+  - include:
+      file: 018-create-match-events.sql
+      relativeToChangelogFile: true
