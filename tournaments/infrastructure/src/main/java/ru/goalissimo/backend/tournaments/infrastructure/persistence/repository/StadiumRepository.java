@@ -120,4 +120,14 @@ public interface StadiumRepository extends JpaRepository<StadiumEntity, Long> {
             @Param("address") String address,
             @Param("capacity") Integer capacity
     );
+
+    /**
+     * Блокирует площадки по возрастанию ID.
+     */
+    @Query(value =
+            """
+            SELECT stadium_id FROM stadiums
+            WHERE stadium_id IN (:ids) ORDER BY stadium_id FOR NO KEY UPDATE
+            """, nativeQuery = true)
+    List<Long> lockStadiums(@Param("ids") List<Long> ids);
 }
