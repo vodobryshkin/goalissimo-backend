@@ -11,9 +11,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.datasource.LazyConnectionDataSourceProxy;
 
-/**
- * Выбирает узел PostgreSQL при первом SQL-запросе транзакции.
- */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "goalissimo.database.mode", havingValue = "replicated")
 class ReplicatedDatabaseConfiguration {
@@ -36,7 +33,6 @@ class ReplicatedDatabaseConfiguration {
     @Primary
     DataSource dataSource(@Qualifier("writer") DataSource writer,
             @Qualifier("reader") DataSource reader) {
-        // Liquibase и команды получают writer. Вложенный SELECT наследует соединение команды.
         var routing = new LazyConnectionDataSourceProxy(writer);
         routing.setReadOnlyDataSource(reader);
         return routing;

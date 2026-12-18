@@ -1,4 +1,3 @@
-# Выполнять через source в Bash. Требуются curl, jq и openssl.
 api=${API_URL:-http://localhost:8080}/api/v1
 
 create_application() {
@@ -29,7 +28,6 @@ read_application() {
     return 1
 }
 
-# Сравниваем локальные для каждого узла счётчики INSERT заявки и SELECT списка.
 prove_routes() {
     local primary=$1 wi wr ri rr wi2 wr2 ri2 rr2
     IFS='|' read -r wi wr < <(route_counts "$primary") || return 1
