@@ -76,4 +76,15 @@ public class TransactionalTournamentStadiums
     public List<TournamentStadium> findForScheduling(long tournamentId) {
         return stadiums.findForScheduling(tournamentId);
     }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public TournamentStadium changeWindow(
+            long userId, long tournamentId, long stadiumId,
+            StadiumWindow original, StadiumWindow replacement
+    ) {
+        return stadiums.changeWindow(userId, tournamentId, stadiumId, original, replacement);
+    }
 }

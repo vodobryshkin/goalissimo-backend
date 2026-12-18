@@ -130,4 +130,26 @@ public interface StadiumRepository extends JpaRepository<StadiumEntity, Long> {
             WHERE stadium_id IN (:ids) ORDER BY stadium_id FOR NO KEY UPDATE
             """, nativeQuery = true)
     List<Long> lockStadiums(@Param("ids") List<Long> ids);
+
+    /**
+     * Удаляет окно по исходным границам в выбранном турнире.
+     *
+     * @param tournament идентификатор турнира
+     * @param stadium идентификатор стадиона
+     * @param start сохранённое начало
+     * @param end сохранённое окончание
+     * @return число удалённых окон, ноль при отсутствии окна
+     */
+    @Modifying
+    @Query(value =
+            """
+            DELETE FROM stadium_slots WHERE tournament_id = :tournament AND stadium_id = :stadium
+                AND start_time = :start AND end_time = :end
+            """, nativeQuery = true)
+    int removeWindow(
+            @Param(TOURNAMENT_PARAM) long tournament,
+            @Param(STADIUM_PARAM) long stadium,
+            @Param("start") Instant start,
+            @Param("end") Instant end
+    );
 }

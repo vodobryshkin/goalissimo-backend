@@ -78,7 +78,7 @@ public class TournamentStadiumsExceptionHandler {
     @ExceptionHandler(StadiumAccessException.class)
     public ProblemDetail stadiumAccess(StadiumAccessException failure) {
         var status = switch (failure.getReason()) {
-            case STADIUM_NOT_LINKED -> HttpStatus.NOT_FOUND;
+            case STADIUM_NOT_LINKED, STADIUM_WINDOW_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case STADIUM_OWNER_REQUIRED -> HttpStatus.FORBIDDEN;
             case STADIUM_IDENTITY_CONFLICT -> HttpStatus.CONFLICT;
         };
