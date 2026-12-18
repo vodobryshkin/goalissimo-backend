@@ -2,8 +2,8 @@ package ru.goalissimo.backend.matches.application.port.in;
 
 import java.util.List;
 import java.util.Optional;
+import ru.goalissimo.backend.matches.application.dto.MatchEditor;
 import ru.goalissimo.backend.matches.application.dto.MatchEventChanges;
-import ru.goalissimo.backend.matches.application.dto.MatchEventEditor;
 import ru.goalissimo.backend.matches.domain.model.MatchEvent;
 
 /**
@@ -29,13 +29,13 @@ public interface MatchEventsInPort {
     Optional<MatchEvent> get(long matchId, long eventId);
 
     /** Добавляет событие в начавшийся матч. */
-    MatchEvent create(long matchId, MatchEventEditor editor, MatchEventChanges changes);
+    MatchEvent create(long matchId, MatchEditor editor, MatchEventChanges changes);
 
     /** Применяет переданные изменения к событию указанного матча. */
     MatchEvent update(
-            long matchId, long eventId, MatchEventEditor editor, MatchEventChanges changes
+            long matchId, long eventId, MatchEditor editor, MatchEventChanges changes
     );
 
     /** Удаляет событие указанного матча. */
-    void delete(long matchId, long eventId, MatchEventEditor editor);
+    void delete(long matchId, long eventId, MatchEditor editor);
 }

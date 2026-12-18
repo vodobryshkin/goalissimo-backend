@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
-import ru.goalissimo.backend.matches.application.dto.MatchEventEditor;
+import ru.goalissimo.backend.matches.application.dto.MatchEditor;
 import ru.goalissimo.backend.matches.domain.model.MatchEvent;
 import ru.goalissimo.backend.matches.domain.model.MatchEventType;
 
@@ -45,7 +45,7 @@ public interface MatchEventsOutPort {
     Optional<Instant> lockMatchStart(long matchId);
 
     /** Проверяет роль и связь пользователя с матчем. */
-    boolean canEdit(long matchId, MatchEventEditor editor);
+    boolean canEdit(long matchId, MatchEditor editor);
 
     /** Проверяет, что игрок входит в подтверждённый состав одной из команд матча. */
     boolean isRosterPlayer(long matchId, long playerId);

@@ -3,8 +3,8 @@ package ru.goalissimo.backend.matches.application.usecase;
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
+import ru.goalissimo.backend.matches.application.dto.MatchEditor;
 import ru.goalissimo.backend.matches.application.dto.MatchEventChanges;
-import ru.goalissimo.backend.matches.application.dto.MatchEventEditor;
 import ru.goalissimo.backend.matches.application.exception.MatchEventEditException;
 import ru.goalissimo.backend.matches.application.exception.MatchEventEditException.Reason;
 import ru.goalissimo.backend.matches.application.port.in.MatchEventsInPort;
@@ -48,7 +48,7 @@ public final class MatchEventsUseCase implements MatchEventsInPort {
 
     /** {@inheritDoc} */
     @Override
-    public MatchEvent create(long matchId, MatchEventEditor editor, MatchEventChanges changes) {
+    public MatchEvent create(long matchId, MatchEditor editor, MatchEventChanges changes) {
         return events.inWriteTransaction(() -> {
             checkEditing(matchId, editor);
             if (changes.type() == null || changes.description() == null) {
@@ -63,7 +63,7 @@ public final class MatchEventsUseCase implements MatchEventsInPort {
     /** {@inheritDoc} */
     @Override
     public MatchEvent update(
-            long matchId, long eventId, MatchEventEditor editor, MatchEventChanges changes
+            long matchId, long eventId, MatchEditor editor, MatchEventChanges changes
     ) {
         return events.inWriteTransaction(() -> {
             checkEditing(matchId, editor);
@@ -84,7 +84,7 @@ public final class MatchEventsUseCase implements MatchEventsInPort {
 
     /** {@inheritDoc} */
     @Override
-    public void delete(long matchId, long eventId, MatchEventEditor editor) {
+    public void delete(long matchId, long eventId, MatchEditor editor) {
         events.inWriteTransaction(() -> {
             checkEditing(matchId, editor);
             if (events.delete(matchId, eventId) == 0) {
@@ -94,7 +94,7 @@ public final class MatchEventsUseCase implements MatchEventsInPort {
         });
     }
 
-    private void checkEditing(long matchId, MatchEventEditor editor) {
+    private void checkEditing(long matchId, MatchEditor editor) {
         if (!editor.organizer() && !editor.referee()) {
             throw new MatchEventEditException(Reason.MATCH_EVENT_FORBIDDEN);
         }
