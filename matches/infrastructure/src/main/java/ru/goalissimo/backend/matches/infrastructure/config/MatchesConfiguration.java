@@ -3,14 +3,17 @@ package ru.goalissimo.backend.matches.infrastructure.config;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import ru.goalissimo.backend.matches.application.port.in.AssignMatchRefereeInPort;
 import ru.goalissimo.backend.matches.application.port.in.ConfirmMatchResultInPort;
 import ru.goalissimo.backend.matches.application.port.in.ListUpcomingMatchesInPort;
 import ru.goalissimo.backend.matches.application.port.in.MatchEventsInPort;
 import ru.goalissimo.backend.matches.application.port.in.ReadMatchCatalogInPort;
 import ru.goalissimo.backend.matches.application.port.out.FindUpcomingMatchesOutPort;
 import ru.goalissimo.backend.matches.application.port.out.MatchEventsOutPort;
+import ru.goalissimo.backend.matches.application.port.out.MatchRefereeOutPort;
 import ru.goalissimo.backend.matches.application.port.out.MatchResultOutPort;
 import ru.goalissimo.backend.matches.application.port.out.ReadMatchCatalogOutPort;
+import ru.goalissimo.backend.matches.application.usecase.AssignMatchRefereeUseCase;
 import ru.goalissimo.backend.matches.application.usecase.ConfirmMatchResultUseCase;
 import ru.goalissimo.backend.matches.application.usecase.ListUpcomingMatchesUseCase;
 import ru.goalissimo.backend.matches.application.usecase.MatchEventsUseCase;
@@ -42,6 +45,17 @@ public class MatchesConfiguration {
     @Bean
     public MatchEventsInPort matchEvents(MatchEventsOutPort events) {
         return new MatchEventsUseCase(events, Clock.systemUTC());
+    }
+
+    /**
+     * Создаёт сценарий назначения судьи.
+     *
+     * @param store хранилище назначений
+     * @return сценарий назначения судьи матча
+     */
+    @Bean
+    public AssignMatchRefereeInPort assignMatchReferee(MatchRefereeOutPort store) {
+        return new AssignMatchRefereeUseCase(store);
     }
 
     /** Подключает сценарий подтверждения результата матча. */
