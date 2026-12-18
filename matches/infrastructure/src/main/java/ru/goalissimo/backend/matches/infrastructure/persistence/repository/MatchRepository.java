@@ -1,9 +1,12 @@
 package ru.goalissimo.backend.matches.infrastructure.persistence.repository;
 
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import ru.goalissimo.backend.matches.infrastructure.persistence.entity.MatchEntity;
@@ -50,4 +53,9 @@ public interface MatchRepository extends JpaRepository<MatchEntity, Long> {
             @Param("earliestStart") Instant from, @Param("titlePattern") String titlePattern,
             Pageable pageable
     );
+
+    /** Блокирует строку матча на время записи событий. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT m FROM MatchEntity m WHERE m.id = :matchId")
+    Optional<MatchEntity> findForUpdate(@Param("matchId") long matchId);
 }

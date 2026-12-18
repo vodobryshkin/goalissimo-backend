@@ -1,13 +1,12 @@
 package ru.goalissimo.backend;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -19,8 +18,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -38,6 +39,14 @@ class MatchEventsHttpTests {
     private static final String EVENTS_PATH = "/api/v1/matches/{matchId}/events";
     private static final String EVENT_PATH = EVENTS_PATH + "/{eventId}";
     private static final String PLAYER_PATH = "$.playerId";
+    private static final String MATCH_PARAMETER = "match";
+    private static final String JSON = "application/json";
+    private static final HttpMethod POST = HttpMethod.POST;
+    private static final HttpMethod PATCH = HttpMethod.PATCH;
+    private static final HttpMethod DELETE = HttpMethod.DELETE;
+    private static final String DETAIL = "$.detail";
+    private static final String GOAL = "{\"type\":\"GOAL\",\"description\":\"Гол\"}";
+    private static final String CHANGE = "{\"description\":\"Исправленное описание\"}";
     private static final long UNKNOWN_ID = Long.MAX_VALUE;
 
     @Container
@@ -75,7 +84,8 @@ class MatchEventsHttpTests {
                 .andExpect(jsonPath("$[0].id").value(goal))
                 .andExpect(jsonPath("$[1].id").value(next))
                 .andExpect(jsonPath("$[0].playerId").value(player))
-                .andExpect(jsonPath("$[1].playerId").value(nullValue()))
+                .andExpect(jsonPath("$[1].playerId").hasJsonPath())
+                .andExpect(jsonPath("$[1].playerId").doesNotExist())
                 .andReturn().getResponse();
         mvc.perform(get(EVENT_PATH, matches.first(), goal).header(HttpHeaders.AUTHORIZATION, auth))
                 .andExpect(status().isOk())
@@ -83,7 +93,7 @@ class MatchEventsHttpTests {
                 .andExpect(jsonPath(PLAYER_PATH).value(player))
                 .andExpect(jsonPath("$.type").value("GOAL"));
 
-        assertThat(list.getContentType()).isEqualTo("application/json");
+        assertThat(list.getContentType()).isEqualTo(JSON);
     }
 
     @Test
@@ -110,6 +120,123 @@ class MatchEventsHttpTests {
         int event = mvc.perform(get(EVENT_PATH, UNKNOWN_ID, UNKNOWN_ID)).andReturn().getResponse().getStatus();
 
         assertThat(List.of(list, event)).containsOnly(401);
+    }
+
+    @Test
+    void organizer_creates_and_assigned_referee_can_patch_and_delete() throws Exception {
+        var matches = matches(false);
+        long player = playerInRoster(matches.first());
+        long referee = referee("assigned");
+        jdbc.sql(
+                """
+                UPDATE matches SET referee_id = (SELECT referee_id FROM referees WHERE user_id = :referee)
+                WHERE match_id = :match
+                """).param("referee", referee).param(MATCH_PARAMETER, matches.first()).update();
+        String ownerAuth = bearer(matches.owner(), UserRole.ROLE_ORGANIZER);
+        String refereeAuth = bearer(referee, UserRole.ROLE_REFEREE);
+        String payload = "{\"type\":\"GOAL\",\"description\":\"Гол\",\"playerId\":%d}".formatted(player);
+
+        mvc.perform(write(POST, EVENTS_PATH, ownerAuth, matches.first()).content(payload))
+                .andExpect(status().isCreated()).andExpect(jsonPath(PLAYER_PATH).value(player));
+        long event = jdbc.sql("SELECT match_event_id FROM match_events WHERE match_id = :match")
+                .param(MATCH_PARAMETER, matches.first()).query(Long.class).single();
+        mvc.perform(write(PATCH, EVENT_PATH, refereeAuth, matches.first(), event).content(CHANGE))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(PLAYER_PATH).value(player))
+                .andExpect(jsonPath("$.type").value("GOAL"));
+        mvc.perform(write(PATCH, EVENT_PATH, refereeAuth, matches.first(), event)
+                        .content("{\"playerId\":null}"))
+                .andExpect(status().isOk()).andExpect(jsonPath(PLAYER_PATH).hasJsonPath())
+                .andExpect(jsonPath(PLAYER_PATH).doesNotExist());
+        int deleted = mvc.perform(write(DELETE, EVENT_PATH, refereeAuth, matches.first(), event))
+                .andReturn().getResponse().getStatus();
+        mvc.perform(get(EVENT_PATH, matches.first(), event).header(HttpHeaders.AUTHORIZATION, ownerAuth))
+                .andExpect(status().isNotFound());
+
+        assertThat(deleted).isEqualTo(204);
+    }
+
+    @Test
+    void rejects_writes_without_ownership_or_referee_assignment() throws Exception {
+        var matches = matches(false);
+        long event = event(matches.first(), null);
+        long outsider = fixtures.organizer("other-" + UUID.randomUUID());
+        String organizerAuth = bearer(outsider, UserRole.ROLE_ORGANIZER);
+        String refereeAuth = bearer(referee("unassigned"), UserRole.ROLE_REFEREE);
+        String ownerAsUser = bearer(matches.owner(), UserRole.ROLE_USER);
+
+        mvc.perform(request(POST, EVENTS_PATH, matches.first()).contentType(JSON).content(GOAL))
+                .andExpect(status().isUnauthorized());
+        int createStatus = mvc.perform(write(POST, EVENTS_PATH, ownerAsUser, matches.first()).content(GOAL))
+                .andReturn().getResponse().getStatus();
+        int patchStatus = mvc.perform(write(PATCH, EVENT_PATH, organizerAuth, matches.first(), event)
+                        .content(CHANGE)).andReturn().getResponse().getStatus();
+        int deleteStatus = mvc.perform(write(DELETE, EVENT_PATH, refereeAuth, matches.first(), event))
+                .andReturn().getResponse().getStatus();
+
+        assertThat(List.of(createStatus, patchStatus, deleteStatus)).containsOnly(403);
+    }
+
+    @Test
+    void rejects_writes_before_kickoff_and_to_another_match_event() throws Exception {
+        var matches = matches(true);
+        long event = event(matches.second(), null);
+        String auth = bearer(matches.owner(), UserRole.ROLE_ORGANIZER);
+
+        int createStatus = mvc.perform(write(POST, EVENTS_PATH, auth, matches.second()).content(GOAL))
+                .andExpect(jsonPath(DETAIL).value("MATCH_NOT_STARTED")).andReturn().getResponse().getStatus();
+        int patchStatus = mvc.perform(write(PATCH, EVENT_PATH, auth, matches.second(), event).content(CHANGE))
+                .andReturn().getResponse().getStatus();
+        int deleteStatus = mvc.perform(write(DELETE, EVENT_PATH, auth, matches.second(), event))
+                .andReturn().getResponse().getStatus();
+        mvc.perform(write(PATCH, EVENT_PATH, auth, matches.first(), event).content(CHANGE))
+                .andExpect(status().isNotFound());
+        mvc.perform(write(DELETE, EVENT_PATH, auth, matches.first(), event)).andExpect(status().isNotFound());
+
+        assertThat(List.of(createStatus, patchStatus, deleteStatus)).containsOnly(409);
+    }
+
+    @Test
+    void rejects_an_unregistered_player_and_invalid_event_bodies() throws Exception {
+        var matches = matches(false);
+        long outsider = player(fixtures.user("off-roster-" + UUID.randomUUID()));
+        long event = event(matches.first(), null);
+        String auth = bearer(matches.owner(), UserRole.ROLE_ORGANIZER);
+        String payload = "{\"type\":\"GOAL\",\"description\":\"Гол\",\"playerId\":%d}".formatted(outsider);
+
+        var response = mvc.perform(write(POST, EVENTS_PATH, auth, matches.first()).content(payload))
+                .andExpect(jsonPath(DETAIL).value("PLAYER_NOT_IN_MATCH_ROSTER")).andReturn().getResponse();
+        mvc.perform(write(POST, EVENTS_PATH, auth, matches.first()).content("{\"description\":\"Гол\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(write(PATCH, EVENT_PATH, auth, matches.first(), event).content("{}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(write(PATCH, EVENT_PATH, auth, matches.first(), event).content("{\"type\":null}"))
+                .andExpect(status().isBadRequest());
+
+        assertThat(response.getStatus()).isEqualTo(400);
+    }
+
+    private static MockHttpServletRequestBuilder write(
+            HttpMethod method, String path, String auth, Object... ids
+    ) {
+        return request(method, path, ids).contentType(JSON).header(HttpHeaders.AUTHORIZATION, auth);
+    }
+
+    private long referee(String name) {
+        long user = fixtures.user(name + "-" + UUID.randomUUID());
+        jdbc.sql("INSERT INTO referees (user_id, referee_qualification_level) VALUES (:user, 'A')")
+                .param("user", user).update();
+        return user;
+    }
+
+    private long playerInRoster(long match) {
+        long player = player(fixtures.user("roster-" + UUID.randomUUID()));
+        jdbc.sql(
+                """
+                INSERT INTO tournament_team_roster_players (tournament_id, team_id, player_id)
+                SELECT tournament_id, first_team_id, :player FROM matches WHERE match_id = :match
+                """).param("player", player).param(MATCH_PARAMETER, match).update();
+        return player;
     }
 
     private EventMatches matches(boolean secondUpcoming) {
@@ -142,7 +269,7 @@ class MatchEventsHttpTests {
                 """
                 INSERT INTO match_events (match_id, player_id, type, description)
                 VALUES (:match, :player, 'GOAL', 'Событие матча') RETURNING match_event_id
-                """).param("match", match).param("player", player, Types.BIGINT).query(Long.class).single();
+                """).param(MATCH_PARAMETER, match).param("player", player).query(Long.class).single();
     }
 
     private long player(long user) {
