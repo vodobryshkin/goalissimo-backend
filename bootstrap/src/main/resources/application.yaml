@@ -10,6 +10,9 @@ spring:
       enabled: false
 
 goalissimo:
+  database:
+    mode: ${DB_MODE:single}
+    read-url: ${DB_READ_URL}
   security:
     jwt:
       secret: ${GOALISSIMO_JWT_SECRET}

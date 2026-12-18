@@ -29,18 +29,20 @@ public class TeamRosterJdbcAdapter implements TeamRosterOutPort {
     }
 
     /**
-     * Блокирует изменения состава по строке команды до завершения транзакции.
+     * Возвращает команду, при изменении состава блокирует её строку.
      *
      * @param teamId идентификатор команды
+     * @param forUpdate нужна ли блокировка строки
      * @return команда или пустой результат при её отсутствии
      */
     @Override
-    public Optional<TeamDetails> lockTeam(long teamId) {
+    public Optional<TeamDetails> findTeam(long teamId, boolean forUpdate) {
         return jdbc.sql(
                 """
                 SELECT team_id, title, description, logo_link FROM teams
-                WHERE team_id = :team FOR NO KEY UPDATE
-                """).param(TEAM, teamId).query((row, index) -> new TeamDetails(
+                WHERE team_id = :team
+                """ + (forUpdate ? " FOR NO KEY UPDATE" : "")).param(TEAM, teamId)
+                .query((row, index) -> new TeamDetails(
                         row.getLong("team_id"), row.getString("title"),
                         row.getString("description"), row.getString("logo_link"))).optional();
     }

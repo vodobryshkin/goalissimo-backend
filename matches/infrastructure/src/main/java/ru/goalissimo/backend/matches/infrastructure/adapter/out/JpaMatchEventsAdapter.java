@@ -44,12 +44,14 @@ public class JpaMatchEventsAdapter implements MatchEventsOutPort {
 
     /** {@inheritDoc} */
     @Override
+    @Transactional(readOnly = true)
     public boolean matchExists(long matchId) {
         return matches.existsById(matchId);
     }
 
     /** {@inheritDoc} */
     @Override
+    @Transactional(readOnly = true)
     public List<MatchEvent> findAll(long matchId) {
         return events.findAllByMatchIdOrderByIdAsc(matchId).stream()
                 .map(entity -> event(matchId, entity)).toList();
@@ -57,6 +59,7 @@ public class JpaMatchEventsAdapter implements MatchEventsOutPort {
 
     /** {@inheritDoc} */
     @Override
+    @Transactional(readOnly = true)
     public Optional<MatchEvent> findById(long matchId, long eventId) {
         return events.findByMatchIdAndId(matchId, eventId).map(entity -> event(matchId, entity));
     }

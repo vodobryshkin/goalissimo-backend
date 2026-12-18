@@ -24,7 +24,7 @@ class ConfirmTournamentRosterUseCaseTest {
 
     @BeforeEach
     void allow_the_coach() {
-        when(teams.lockTeam(7)).thenReturn(Optional.of(new TeamDetails(7, "Север", null, null)));
+        when(teams.findTeam(7, true)).thenReturn(Optional.of(new TeamDetails(7, "Север", null, null)));
         when(teams.isConfirmedCoach(7, 10)).thenReturn(true);
     }
 

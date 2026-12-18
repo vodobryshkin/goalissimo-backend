@@ -35,7 +35,7 @@ public final class ConfirmTournamentRosterUseCase implements ConfirmTournamentRo
      */
     @Override
     public TournamentRosterResult confirm(long userId, long tournamentId, long teamId) {
-        access.lock(userId, teamId);
+        access.requireCoach(userId, teamId, true);
         int minimum = confirmations.playersPerTeam(tournamentId, teamId)
                 .orElseThrow(() ->
                         new TeamManagementException(Reason.TOURNAMENT_TEAM_NOT_PARTICIPATING));

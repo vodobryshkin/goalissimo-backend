@@ -5,6 +5,7 @@ import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import ru.goalissimo.backend.matches.application.dto.MatchDetails;
 import ru.goalissimo.backend.matches.application.dto.MatchPage;
 import ru.goalissimo.backend.matches.application.port.out.FindUpcomingMatchesOutPort;
@@ -18,6 +19,7 @@ import ru.goalissimo.backend.matches.infrastructure.persistence.repository.Match
  * Читает опубликованные матчи через Spring Data JPA.
  */
 @Repository
+@Transactional(readOnly = true)
 public class JpaMatchReadAdapter implements FindUpcomingMatchesOutPort, ReadMatchCatalogOutPort {
 
     private final MatchRepository matches;

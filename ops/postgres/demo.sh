@@ -28,3 +28,16 @@ read_application() {
     echo "Истекло время ожидания заявки $application_id" >&2
     return 1
 }
+
+# Сравниваем локальные для каждого узла счётчики INSERT заявки и SELECT списка.
+prove_routes() {
+    local primary=$1 wi wr ri rr wi2 wr2 ri2 rr2
+    IFS='|' read -r wi wr < <(route_counts "$primary") || return 1
+    IFS='|' read -r ri rr < <(route_counts vps1) || return 1
+    create_application && read_application || return 1
+    IFS='|' read -r wi2 wr2 < <(route_counts "$primary") || return 1
+    IFS='|' read -r ri2 rr2 < <(route_counts vps1) || return 1
+    echo "$primary INSERT|SELECT $wi|$wr -> $wi2|$wr2"
+    echo "vps1 INSERT|SELECT $ri|$rr -> $ri2|$rr2"
+    (( wi2 == wi + 1 && wr2 == wr && ri2 == ri && rr2 > rr ))
+}

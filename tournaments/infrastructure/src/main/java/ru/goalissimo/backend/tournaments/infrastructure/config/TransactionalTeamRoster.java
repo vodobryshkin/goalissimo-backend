@@ -26,6 +26,7 @@ public class TransactionalTeamRoster implements TeamRosterInPort {
      * {@inheritDoc}
      */
     @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public TeamRosterResult get(long userId, long teamId) {
         return delegate.get(userId, teamId);
     }

@@ -23,6 +23,8 @@ dependencies {
         "org.springframework.boot:spring-boot-starter"
     )
 
+    implementation("org.springframework.boot:spring-boot-starter-jdbc")
+
     developmentOnly(
         "org.springframework.boot:spring-boot-docker-compose"
     )
@@ -32,7 +34,6 @@ dependencies {
     )
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation(project(":tournaments-application"))
-    testImplementation("org.springframework:spring-jdbc")
     testImplementation("org.springframework.security:spring-security-crypto")
     testImplementation(
         "org.springframework.boot:spring-boot-testcontainers"

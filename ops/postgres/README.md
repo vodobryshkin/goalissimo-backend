@@ -71,3 +71,27 @@ wait "$probe"
 Повторите SELECT до появления строки. Ожидающая команда завершается после
 возвращения vps2. Во время ожидания клиентский тайм-аут оставляет исход
 команды неопределённым для клиента.
+
+## Приложение в режиме replicated
+
+```bash
+export DB_MODE=replicated
+export DB_WRITE_URL="jdbc:postgresql://localhost:${HELIOS_PORT:-5433}/${DB_NAME:-goalissimo}"
+export DB_READ_URL="jdbc:postgresql://localhost:${VPS1_PORT:-5434}/${DB_NAME:-goalissimo}"
+java -jar "${jar[0]}" &
+app_pid=$!
+```
+
+После сообщения `Started GoalissimoApplication` выполните в этой же оболочке:
+
+```bash
+source ops/postgres/demo.sh
+prove_routes helios
+```
+
+На изолированном стенде функция сравнивает локальные счётчики
+`pg_stat_statements` до и после POST заявки и GET списка собственных заявок.
+При успехе на основном узле прибавляется один INSERT, а на vps1 — один
+или несколько SELECT. GET ждёт конкретный ID до 20 секунд. Физическое
+воспроизведение WAL само по себе эти счётчики SQL на реплике не увеличивает.
+`DB_MODE=single` (по умолчанию) направляет оба сценария на `DB_WRITE_URL`.
