@@ -1,0 +1,57 @@
+x-env: &env
+  POSTGRES_DB: ${DB_NAME:-goalissimo}
+  POSTGRES_USER: ${DB_USER:-goalissimo}
+  POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+  REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?set REPLICATION_PASSWORD}
+  PGDATA: /var/lib/postgresql/data/main
+
+x-node: &node
+  image: postgres:17-alpine
+  user: postgres
+  entrypoint: ["/bin/sh", "/opt/cluster/node.sh"]
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+    interval: 2s
+    timeout: 3s
+    retries: 40
+
+services:
+  helios:
+    <<: *node
+    environment:
+      <<: *env
+      NODE: helios
+    ports: ["127.0.0.1:${HELIOS_PORT:-5433}:5432"]
+    volumes:
+      - helios:/var/lib/postgresql/data
+      - ./ops/postgres:/opt/cluster:ro,z
+      - ./ops/postgres/init.sh:/docker-entrypoint-initdb.d/20-replication.sh:ro,z
+  vps1:
+    <<: *node
+    environment:
+      <<: *env
+      NODE: vps1
+    ports: ["127.0.0.1:${VPS1_PORT:-5434}:5432"]
+    volumes:
+      - vps1:/var/lib/postgresql/data
+      - ./ops/postgres:/opt/cluster:ro,z
+  vps2:
+    <<: *node
+    environment:
+      <<: *env
+      NODE: vps2
+    ports: ["127.0.0.1:${VPS2_PORT:-5435}:5432"]
+    volumes:
+      - vps2:/var/lib/postgresql/data
+      - ./ops/postgres:/opt/cluster:ro,z
+
+volumes:
+  helios:
+  vps1:
+  vps2:
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${CLUSTER_SUBNET:-192.168.186.0/28}
