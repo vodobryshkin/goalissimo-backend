@@ -96,10 +96,15 @@ public class MatchEventController {
     /**
      * Добавляет событие после начала матча.
      *
+     * @apiNote Для GOAL обязателен playerId игрока из подтверждённого состава матча.
+     *
      * @param matchId идентификатор матча
-     * @param request обязательные тип и описание, а также необязательный игрок
+     * @param request тип, описание и идентификатор игрока
      * @param jwt проверенный токен пользователя
-     * @return 201 с созданным событием
+     * @return 201 с созданным событием, 400 при некорректном запросе, в том числе
+     *     GOAL_PLAYER_REQUIRED при отсутствии игрока у гола и PLAYER_NOT_IN_MATCH_ROSTER
+     *     для игрока вне состава, 401 без JWT, 403 без права редактирования,
+     *     404 если матч отсутствует, 409 если матч ещё не начался
      * @ignoreParams jwt
      */
     @PostMapping(value = EVENTS_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
@@ -115,13 +120,18 @@ public class MatchEventController {
     /**
      * Исправляет переданные поля события после начала матча.
      *
-     * @apiNote Пропущенные поля сохраняются.
-     *     Значение null для playerId снимает привязку к игроку.
+     * @apiNote Пропущенные поля сохраняются. Если итоговый тип события GOAL, у него должен
+     *     быть игрок из подтверждённого состава матча. При другом итоговом типе значение null
+     *     для playerId снимает привязку к игроку. При отказе событие сохраняется без изменений.
+     *
      * @param matchId идентификатор матча
      * @param eventId идентификатор события
      * @param request изменяемые поля события
      * @param jwt проверенный токен пользователя
-     * @return 200 с изменённым событием
+     * @return 200 с изменённым событием, 400 при некорректном запросе, в том числе
+     *     GOAL_PLAYER_REQUIRED при отсутствии игрока у гола и PLAYER_NOT_IN_MATCH_ROSTER
+     *     для игрока вне состава, 401 без JWT, 403 без права редактирования,
+     *     404 если матч или событие отсутствует, 409 если матч ещё не начался
      * @ignoreParams jwt
      */
     @PatchMapping(value = EVENT_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
@@ -159,7 +169,8 @@ public class MatchEventController {
             case MATCH_NOT_FOUND, MATCH_EVENT_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case MATCH_EVENT_FORBIDDEN -> HttpStatus.FORBIDDEN;
             case MATCH_NOT_STARTED -> HttpStatus.CONFLICT;
-            case INVALID_MATCH_EVENT, PLAYER_NOT_IN_MATCH_ROSTER -> HttpStatus.BAD_REQUEST;
+            case INVALID_MATCH_EVENT, GOAL_PLAYER_REQUIRED, PLAYER_NOT_IN_MATCH_ROSTER ->
+                    HttpStatus.BAD_REQUEST;
         };
         return ProblemDetail.forStatusAndDetail(status, exception.getMessage());
     }
