@@ -95,3 +95,83 @@ prove_routes helios
 или несколько SELECT. GET ждёт конкретный ID до 20 секунд. Физическое
 воспроизведение WAL само по себе эти счётчики SQL на реплике не увеличивает.
 `DB_MODE=single` (по умолчанию) направляет оба сценария на `DB_WRITE_URL`.
+
+## Отказ helios и ручное переключение
+
+В той же оболочке выполните блоки по порядку. Сохраните ID сразу после
+подтверждения POST. До остановки helios читать эту заявку на резерве не требуется.
+
+```bash
+create_application && saved_id=$application_id && cluster stop helios
+promote_vps2
+sql vps2 -c "SELECT pg_is_in_recovery(), current_setting('synchronous_standby_names')"
+sql vps2 -c "SELECT application_id FROM role_applications WHERE application_id=$saved_id"
+```
+
+Продолжайте, если первая строка содержит `f|`, а вторая — сохранённый ID.
+Перед `pg_promote` функция записывает в том helios метку `follow-vps2`
+и проверяет успешную остановку сервиса. При повторном старте entrypoint
+выбирает отдельный каталог `from-vps2`. Старый каталог сохраняется.
+Для нового каталога требуется завершённый base backup и `standby.signal`.
+
+```bash
+repoint_vps1 && wait_replicas vps2 'vps1|streaming|async'
+sql vps1 -c 'SELECT sender_host, status FROM pg_stat_wal_receiver'
+kill "$app_pid"
+wait "$app_pid" || test "$?" -eq 143
+export DB_WRITE_URL="jdbc:postgresql://localhost:${VPS2_PORT:-5435}/${DB_NAME:-goalissimo}"
+java -jar "${jar[0]}" &
+app_pid=$!
+```
+
+Дождитесь старта приложения. На vps2 список синхронных реплик пуст:
+новый COMMIT ждёт локальный диск. Пока vps1 асинхронна, при потере
+vps2 последние записи могут быть потеряны. Адрес чтения остаётся прежним.
+
+```bash
+prove_routes vps2
+cluster up -d --wait helios
+wait_replicas vps2 $'helios|streaming|async\nvps1|streaming|async'
+sql helios -c 'SELECT pg_is_in_recovery()'  # t
+old_counts=$(route_counts helios)
+prove_routes vps2 && test "$(route_counts helios)" = "$old_counts"
+```
+
+Обычный `cluster down && cluster up -d --wait` сохраняет достигнутое состояние.
+Повторный опыт с исходной топологией можно начать на отдельных томах: остановите
+приложение и текущий кластер, задайте новое имя `CLUSTER_PROJECT` и снова
+начните с раздела о потоковой репликации. Для возврата к single задайте
+`DB_MODE=single` и его `DB_WRITE_URL` либо снимите обе переменные.
+
+## Перенос на три сервера
+
+- **Приложение.** Задайте `DB_MODE=replicated`, оба JDBC URL с адресами узлов,
+  учётные данные и JWT-секрет. Выдайте роли приложения права на его схему.
+  Для отдельной роли миграций задайте `SPRING_LIQUIBASE_URL` (адрес записи),
+  `SPRING_LIQUIBASE_USER` и `SPRING_LIQUIBASE_PASSWORD`. При переключении
+  обновите также явно заданный адрес Liquibase. По умолчанию Liquibase
+  использует основной пул приложения. После повышения обновите адрес записи
+  и перезапустите экземпляры приложения.
+- **helios.** Настройте PostgreSQL одной версии на всех узлах, адрес
+  прослушивания в закрытой сети, `wal_level=replica`, достаточные
+  `max_wal_senders` и удержание WAL под ожидаемое отставание.
+  Пример стенда использует `wal_keep_size=128MB`. При утрате нужного
+  сегмента потребуется архив WAL или новая базовая копия. Разрешите в
+  `pg_hba.conf` подключения приложения и роль репликации с адресов реплик.
+  Для физических серверов замените локальное правило `samenet` правилами
+  `hostssl` для конкретных адресов и настройте TLS с проверкой сертификата.
+  Выставьте `synchronous_commit=on`, `synchronous_standby_names='FIRST 1 (vps2)'`.
+- **VPS 1 и VPS 2.** Выделите отдельные диски. Для `pg_basebackup -R`
+  и `primary_conninfo` задайте адрес и порт исходного сервера, роль репликации,
+  passfile (права 0600) и уникальные `application_name=vps1` и `vps2`.
+  Для скрипта это `HELIOS_HOST` и `HELIOS_PG_PORT`, после переключения —
+  `VPS2_HOST` и `VPS2_PG_PORT`. Опубликованные Compose-порты используются
+  приложением на ноутбуке, между контейнерами PostgreSQL слушает 5432.
+  На VPS 2 заранее разрешите подключения VPS 1, helios и приложения.
+- **Переключение.** Локальный сценарий предполагает одного оператора и доступный
+  Docker daemon со всеми тремя томами. На физических серверах сначала гарантированно
+  изолируйте прежний primary от всех клиентов и исключите его самостоятельный
+  запуск (например, через управление питанием). При потере связи с helios дождитесь
+  подтверждения изоляции перед повышением. Подключите vps1 к vps2, верните helios
+  из свежей копии как standby. Пока доступна лишь async-реплика, действует описанный
+  выше режим локального подтверждения. [Переключение PostgreSQL 17](https://www.postgresql.org/docs/17/warm-standby-failover.html)
