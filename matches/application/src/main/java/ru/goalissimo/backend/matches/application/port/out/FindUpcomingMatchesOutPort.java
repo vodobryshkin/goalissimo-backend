@@ -1,7 +1,7 @@
 package ru.goalissimo.backend.matches.application.port.out;
 
 import java.time.Instant;
-import ru.goalissimo.backend.matches.application.dto.UpcomingMatchPage;
+import ru.goalissimo.backend.matches.application.dto.MatchPage;
 
 /**
  * Чтение опубликованных матчей из хранилища.
@@ -18,5 +18,5 @@ public interface FindUpcomingMatchesOutPort {
      * @param size размер страницы
      * @return страница матчей по возрастанию времени начала и идентификатора
      */
-    UpcomingMatchPage findStartingFrom(Instant from, String query, int page, int size);
+    MatchPage findStartingFrom(Instant from, String query, int page, int size);
 }

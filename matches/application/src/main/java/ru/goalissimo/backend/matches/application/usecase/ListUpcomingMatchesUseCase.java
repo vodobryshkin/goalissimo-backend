@@ -1,7 +1,7 @@
 package ru.goalissimo.backend.matches.application.usecase;
 
 import java.time.Clock;
-import ru.goalissimo.backend.matches.application.dto.UpcomingMatchPage;
+import ru.goalissimo.backend.matches.application.dto.MatchPage;
 import ru.goalissimo.backend.matches.application.port.in.ListUpcomingMatchesInPort;
 import ru.goalissimo.backend.matches.application.port.out.FindUpcomingMatchesOutPort;
 
@@ -26,7 +26,7 @@ public final class ListUpcomingMatchesUseCase implements ListUpcomingMatchesInPo
 
     /** {@inheritDoc} */
     @Override
-    public UpcomingMatchPage list(String query, int page, int size) {
+    public MatchPage list(String query, int page, int size) {
         return matches.findStartingFrom(clock.instant(), query.strip(), page, size);
     }
 }

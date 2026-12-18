@@ -714,7 +714,34 @@ tasks.named("smartDocOpenApi") {
         upcomingFields["start"] = mapOf("type" to "string", "format" to "date-time", "description" to "Начало в UTC")
         upcomingFields["end"] = mapOf("type" to "string", "format" to "date-time", "description" to "Окончание в UTC")
 
-        fun matchEventOperation(path: String, description: String, notFound: String): MutableMap<String, Any> {
+        val scoreFields = listOf("firstTeamScore", "secondTeamScore")
+        val matchScore = upcomingFields.getValue("score") as Map<*, *>
+        definition(matchScore)["required"] = scoreFields
+        scoreFields.forEach { model(matchScore)[it] = nonNegativeInteger }
+
+        @Suppress("UNCHECKED_CAST")
+        val results = (paths["/api/v1/matches/results"] as Map<*, *>)["get"] as MutableMap<String, Any>
+        results["security"] = upcoming.getValue("security")
+        results["parameters"] = upcoming.getValue("parameters")
+        @Suppress("UNCHECKED_CAST")
+        val resultsResponses = results["responses"] as MutableMap<String, Any>
+        listOf("400", "401").forEach { resultsResponses[it] = upcomingResponses.getValue(it) }
+        @Suppress("UNCHECKED_CAST")
+        val resultsSuccess = resultsResponses.getValue("200") as MutableMap<String, Any>
+        resultsSuccess["description"] = "Страница подтверждённых результатов, от свежих к старым."
+        useJsonContent(resultsSuccess)
+        val resultsMedia = media(resultsSuccess)
+        resultsMedia.remove("examples")
+        resultsMedia["schema"] = mapOf("allOf" to listOf(
+            upcomingPage,
+            mapOf("properties" to mapOf("items" to mapOf(
+                "items" to mapOf("required" to listOf("score"))
+            )))
+        ))
+
+        fun matchItemOperation(
+            path: String, description: String, notFound: String, positiveIdentifiers: Boolean = false
+        ): MutableMap<String, Any> {
             @Suppress("UNCHECKED_CAST")
             val operation = (paths[path] as Map<*, *>)["get"] as MutableMap<String, Any>
             operation["security"] = upcoming.getValue("security")
@@ -723,12 +750,16 @@ tasks.named("smartDocOpenApi") {
             val examples = mapOf("matchId" to 42, "eventId" to 8137)
             parameters.forEach { parameter ->
                 parameter["required"] = true
-                parameter["schema"] = idSchema
+                parameter["schema"] = if (positiveIdentifiers) positiveId else idSchema
                 parameter["example"] = examples.getValue(parameter["name"] as String)
             }
             @Suppress("UNCHECKED_CAST")
             val responses = operation["responses"] as MutableMap<String, Any>
-            responses["400"] = mapOf("description" to "Идентификаторы должны быть целыми числами формата int64")
+            responses["400"] = mapOf("description" to if (positiveIdentifiers) {
+                "matchId должен быть положительным целым числом формата int64"
+            } else {
+                "Идентификаторы должны быть целыми числами формата int64"
+            })
             responses["401"] = upcomingResponses.getValue("401")
             responses["404"] = mapOf("description" to notFound)
             @Suppress("UNCHECKED_CAST")
@@ -738,13 +769,19 @@ tasks.named("smartDocOpenApi") {
             return media(success)
         }
 
+        val matchDetailsMedia = matchItemOperation(
+            "/api/v1/matches/{matchId}", "Карточка матча. Завершённый матч с подтверждённым счётом содержит score.",
+            "Опубликованный матч отсутствует", positiveIdentifiers = true
+        )
+        matchDetailsMedia.remove("examples")
+
         val matchEventsPath = "/api/v1/matches/{matchId}/events"
-        val matchEventMedia = matchEventOperation(
+        val matchEventMedia = matchItemOperation(
             matchEventsPath,
             "События в порядке идентификаторов. Для матча без событий возвращается [].",
             "Опубликованный матч с таким идентификатором отсутствует"
         )
-        val singleMatchEventMedia = matchEventOperation(
+        val singleMatchEventMedia = matchItemOperation(
             "$matchEventsPath/{eventId}",
             "Событие указанного матча",
             "Опубликованный матч отсутствует или событие не зарегистрировано в этом матче"
@@ -793,7 +830,6 @@ tasks.named("smartDocOpenApi") {
             hasBody = true
         )
         val resultRequest = requiredRequestSchema(matchResultPath, "put")
-        val scoreFields = listOf("firstTeamScore", "secondTeamScore")
         definition(resultRequest)["required"] = scoreFields
         scoreFields.forEach { model(resultRequest)[it] = nonNegativeInteger }
 
