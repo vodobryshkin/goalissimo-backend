@@ -8,11 +8,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
-import ru.goalissimo.backend.matches.application.dto.UpcomingMatch;
+import ru.goalissimo.backend.matches.application.dto.MatchDetails;
+import ru.goalissimo.backend.matches.application.dto.MatchPage;
 import ru.goalissimo.backend.matches.application.port.in.ListUpcomingMatchesInPort;
-import ru.goalissimo.backend.matches.infrastructure.dto.web.UpcomingMatchPageResponse;
-import ru.goalissimo.backend.matches.infrastructure.dto.web.UpcomingMatchReference;
-import ru.goalissimo.backend.matches.infrastructure.dto.web.UpcomingMatchResponse;
+import ru.goalissimo.backend.matches.application.port.in.ReadMatchCatalogInPort;
+import ru.goalissimo.backend.matches.infrastructure.dto.web.MatchPageResponse;
+import ru.goalissimo.backend.matches.infrastructure.dto.web.MatchReference;
+import ru.goalissimo.backend.matches.infrastructure.dto.web.MatchResponse;
 
 /**
  * Просмотр матчей.
@@ -25,14 +27,22 @@ public class MatchController {
      */
     public static final String UPCOMING_PATH = "/api/v1/matches/upcoming";
 
-    private final ListUpcomingMatchesInPort matches;
+    /** Путь к списку завершённых матчей с подтверждённым счётом. */
+    public static final String RESULTS_PATH = "/api/v1/matches/results";
+
+    private final ListUpcomingMatchesInPort upcomingMatches;
+    private final ReadMatchCatalogInPort matches;
 
     /**
-     * Создаёт контроллер ближайших матчей.
+     * Создаёт контроллер просмотра матчей.
      *
-     * @param matches сценарий просмотра матчей
+     * @param upcomingMatches сценарий просмотра ближайших матчей
+     * @param matches сценарий просмотра результатов матчей
      */
-    public MatchController(ListUpcomingMatchesInPort matches) {
+    public MatchController(
+            ListUpcomingMatchesInPort upcomingMatches, ReadMatchCatalogInPort matches
+    ) {
+        this.upcomingMatches = upcomingMatches;
         this.matches = matches;
     }
 
@@ -52,32 +62,66 @@ public class MatchController {
      *     size или слишком большом смещении, 401 без действительного JWT
      */
     @GetMapping(value = UPCOMING_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
-    public UpcomingMatchPageResponse list(
+    public MatchPageResponse list(
             @RequestParam(name = "query", required = false, defaultValue = "") String query,
             @RequestParam(name = "page", required = false, defaultValue = "0") @Min(0) int page,
             @RequestParam(name = "size", required = false, defaultValue = "20") @Min(1) @Max(100)
             int size
     ) {
+        validateOffset(page, size);
+        return pageResponse(upcomingMatches.list(query, page, size));
+    }
+
+    /**
+     * Список результатов завершённых матчей.
+     *
+     * @apiNote Возвращает опубликованные матчи, время окончания которых уже наступило
+     *     и счёт которых подтверждён. Поиск применяется до пагинации. Матчи отсортированы
+     *     по времени окончания от новых к старым, при равном времени — по убыванию ID.
+     *     Для доступа нужен действительный JWT любой роли.
+     *
+     * @param query часть названия турнира или любой из двух команд без учёта регистра.
+     *     Пробелы по краям удаляются. Пустое значение возвращает результаты без поиска
+     * @param page номер страницы с нуля, по умолчанию 0
+     * @param size размер страницы от 1 до 100, по умолчанию 20
+     * @return 200 со страницей результатов, 400 при неверном page, size или слишком большом
+     *     смещении, 401 без действительного JWT
+     */
+    @GetMapping(value = RESULTS_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
+    public MatchPageResponse listResults(
+            @RequestParam(name = "query", required = false, defaultValue = "") String query,
+            @RequestParam(name = "page", required = false, defaultValue = "0") @Min(0) int page,
+            @RequestParam(name = "size", required = false, defaultValue = "20") @Min(1) @Max(100)
+            int size
+    ) {
+        validateOffset(page, size);
+        return pageResponse(matches.listResults(query, page, size));
+    }
+
+    private static void validateOffset(int page, int size) {
         if ((long) page * size > Integer.MAX_VALUE) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "PAGE_OFFSET_TOO_LARGE");
         }
-        var result = matches.list(query, page, size);
-        return new UpcomingMatchPageResponse(
+    }
+
+    private static MatchPageResponse pageResponse(MatchPage result) {
+        return new MatchPageResponse(
                 result.items().stream().map(MatchController::response).toList(),
                 result.page(), result.size(), result.totalElements(), result.totalPages()
         );
     }
 
-    private static UpcomingMatchResponse response(UpcomingMatch upcoming) {
-        var match = upcoming.match();
-        return new UpcomingMatchResponse(
+    private static MatchResponse response(MatchDetails details) {
+        var match = details.match();
+        return new MatchResponse(
                 match.id(),
-                new UpcomingMatchReference(match.tournamentId(), upcoming.tournamentTitle()),
-                new UpcomingMatchReference(match.firstTeamId(), upcoming.firstTeamTitle()),
-                new UpcomingMatchReference(match.secondTeamId(), upcoming.secondTeamTitle()),
-                new UpcomingMatchReference(match.stadiumId(), upcoming.stadiumTitle()),
+                new MatchReference(match.tournamentId(), details.tournamentTitle()),
+                new MatchReference(match.firstTeamId(), details.firstTeamTitle()),
+                new MatchReference(match.secondTeamId(), details.secondTeamTitle()),
+                new MatchReference(match.stadiumId(), details.stadiumTitle()),
                 match.start(),
-                match.end()
+                match.end(),
+                details.score()
         );
     }
 }

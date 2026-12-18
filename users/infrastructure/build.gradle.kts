@@ -714,6 +714,31 @@ tasks.named("smartDocOpenApi") {
         upcomingFields["start"] = mapOf("type" to "string", "format" to "date-time", "description" to "Начало в UTC")
         upcomingFields["end"] = mapOf("type" to "string", "format" to "date-time", "description" to "Окончание в UTC")
 
+        val scoreFields = listOf("firstTeamScore", "secondTeamScore")
+        val matchScore = upcomingFields.getValue("score") as Map<*, *>
+        definition(matchScore)["required"] = scoreFields
+        scoreFields.forEach { model(matchScore)[it] = nonNegativeInteger }
+
+        @Suppress("UNCHECKED_CAST")
+        val results = (paths["/api/v1/matches/results"] as Map<*, *>)["get"] as MutableMap<String, Any>
+        results["security"] = upcoming.getValue("security")
+        results["parameters"] = upcoming.getValue("parameters")
+        @Suppress("UNCHECKED_CAST")
+        val resultsResponses = results["responses"] as MutableMap<String, Any>
+        listOf("400", "401").forEach { resultsResponses[it] = upcomingResponses.getValue(it) }
+        @Suppress("UNCHECKED_CAST")
+        val resultsSuccess = resultsResponses.getValue("200") as MutableMap<String, Any>
+        resultsSuccess["description"] = "Страница подтверждённых результатов, от свежих к старым."
+        useJsonContent(resultsSuccess)
+        val resultsMedia = media(resultsSuccess)
+        resultsMedia.remove("examples")
+        resultsMedia["schema"] = mapOf("allOf" to listOf(
+            upcomingPage,
+            mapOf("properties" to mapOf("items" to mapOf(
+                "items" to mapOf("required" to listOf("score"))
+            )))
+        ))
+
         fun matchEventOperation(path: String, description: String, notFound: String): MutableMap<String, Any> {
             @Suppress("UNCHECKED_CAST")
             val operation = (paths[path] as Map<*, *>)["get"] as MutableMap<String, Any>
@@ -793,7 +818,6 @@ tasks.named("smartDocOpenApi") {
             hasBody = true
         )
         val resultRequest = requiredRequestSchema(matchResultPath, "put")
-        val scoreFields = listOf("firstTeamScore", "secondTeamScore")
         definition(resultRequest)["required"] = scoreFields
         scoreFields.forEach { model(resultRequest)[it] = nonNegativeInteger }
 

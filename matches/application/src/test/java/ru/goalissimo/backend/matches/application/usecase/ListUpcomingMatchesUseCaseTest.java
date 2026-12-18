@@ -10,7 +10,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import ru.goalissimo.backend.matches.application.dto.UpcomingMatchPage;
+import ru.goalissimo.backend.matches.application.dto.MatchPage;
 import ru.goalissimo.backend.matches.application.port.out.FindUpcomingMatchesOutPort;
 
 class ListUpcomingMatchesUseCaseTest {
@@ -26,7 +26,7 @@ class ListUpcomingMatchesUseCaseTest {
     void uses_current_time_normalizes_search_and_passes_pagination_through(
             String query, String normalized
     ) {
-        var empty = new UpcomingMatchPage(List.of(), 2, 5, 0, 0);
+        var empty = new MatchPage(List.of(), 2, 5, 0, 0);
         when(matches.findStartingFrom(NOW, normalized, 2, 5)).thenReturn(empty);
 
         assertThat(useCase.list(query, 2, 5)).isEqualTo(empty);

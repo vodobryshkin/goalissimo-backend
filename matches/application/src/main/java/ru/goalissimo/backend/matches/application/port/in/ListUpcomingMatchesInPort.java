@@ -1,6 +1,6 @@
 package ru.goalissimo.backend.matches.application.port.in;
 
-import ru.goalissimo.backend.matches.application.dto.UpcomingMatchPage;
+import ru.goalissimo.backend.matches.application.dto.MatchPage;
 
 /**
  * Просмотр ближайших опубликованных матчей.
@@ -16,5 +16,5 @@ public interface ListUpcomingMatchesInPort {
      * @param size размер страницы
      * @return страница матчей по возрастанию времени начала и идентификатора
      */
-    UpcomingMatchPage list(String query, int page, int size);
+    MatchPage list(String query, int page, int size);
 }

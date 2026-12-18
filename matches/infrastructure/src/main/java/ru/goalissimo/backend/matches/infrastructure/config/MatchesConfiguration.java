@@ -6,12 +6,15 @@ import org.springframework.context.annotation.Configuration;
 import ru.goalissimo.backend.matches.application.port.in.ConfirmMatchResultInPort;
 import ru.goalissimo.backend.matches.application.port.in.ListUpcomingMatchesInPort;
 import ru.goalissimo.backend.matches.application.port.in.MatchEventsInPort;
+import ru.goalissimo.backend.matches.application.port.in.ReadMatchCatalogInPort;
 import ru.goalissimo.backend.matches.application.port.out.FindUpcomingMatchesOutPort;
 import ru.goalissimo.backend.matches.application.port.out.MatchEventsOutPort;
 import ru.goalissimo.backend.matches.application.port.out.MatchResultOutPort;
+import ru.goalissimo.backend.matches.application.port.out.ReadMatchCatalogOutPort;
 import ru.goalissimo.backend.matches.application.usecase.ConfirmMatchResultUseCase;
 import ru.goalissimo.backend.matches.application.usecase.ListUpcomingMatchesUseCase;
 import ru.goalissimo.backend.matches.application.usecase.MatchEventsUseCase;
+import ru.goalissimo.backend.matches.application.usecase.ReadMatchCatalogUseCase;
 
 /**
  * Подключает прикладные сценарии матчей к Spring.
@@ -45,5 +48,11 @@ public class MatchesConfiguration {
     @Bean
     public ConfirmMatchResultInPort confirmMatchResult(MatchResultOutPort results) {
         return new ConfirmMatchResultUseCase(results, Clock.systemUTC());
+    }
+
+    /** Подключает чтение результатов опубликованных матчей. */
+    @Bean
+    public ReadMatchCatalogInPort readMatchCatalog(ReadMatchCatalogOutPort matches) {
+        return new ReadMatchCatalogUseCase(matches, Clock.systemUTC());
     }
 }

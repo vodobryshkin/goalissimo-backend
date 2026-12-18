@@ -6,5 +6,5 @@ package ru.goalissimo.backend.matches.infrastructure.dto.web;
  * @param id идентификатор
  * @param title название
  */
-public record UpcomingMatchReference(long id, String title) {
+public record MatchReference(long id, String title) {
 }

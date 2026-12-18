@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -16,6 +17,14 @@ import ru.goalissimo.backend.matches.infrastructure.persistence.entity.MatchEnti
  * Репозиторий опубликованных матчей.
  */
 public interface MatchRepository extends JpaRepository<MatchEntity, Long> {
+
+    /** Ищет совпадение в названии турнира или любой из двух команд. */
+    String TITLE_FILTER =
+            """
+            AND (:titlePattern = '' OR tournament.title ILIKE :titlePattern ESCAPE '\\'
+                 OR firstTeam.title ILIKE :titlePattern ESCAPE '\\'
+                 OR secondTeam.title ILIKE :titlePattern ESCAPE '\\')
+            """;
 
     /**
      * Читает страницу ближайших матчей и определяет общее число записей.
@@ -34,11 +43,7 @@ public interface MatchRepository extends JpaRepository<MatchEntity, Long> {
             JOIN FETCH m.secondTeam secondTeam
             JOIN FETCH m.stadium
             WHERE m.start >= :earliestStart
-              AND (:titlePattern = '' OR tournament.title ILIKE :titlePattern ESCAPE '\\'
-                   OR firstTeam.title ILIKE :titlePattern ESCAPE '\\'
-                   OR secondTeam.title ILIKE :titlePattern ESCAPE '\\')
-            ORDER BY m.start, m.id
-            """, countQuery =
+            """ + TITLE_FILTER + "ORDER BY m.start, m.id", countQuery =
             """
             SELECT COUNT(m)
             FROM MatchEntity m
@@ -46,12 +51,25 @@ public interface MatchRepository extends JpaRepository<MatchEntity, Long> {
             JOIN m.firstTeam firstTeam
             JOIN m.secondTeam secondTeam
             WHERE m.start >= :earliestStart
-              AND (:titlePattern = '' OR tournament.title ILIKE :titlePattern ESCAPE '\\'
-                   OR firstTeam.title ILIKE :titlePattern ESCAPE '\\'
-                   OR secondTeam.title ILIKE :titlePattern ESCAPE '\\')
-            """)
+            """ + TITLE_FILTER)
     Page<MatchEntity> findStartingFrom(
             @Param("earliestStart") Instant from, @Param("titlePattern") String titlePattern,
+            Pageable pageable
+    );
+
+    /** Читает страницу завершённых матчей с подтверждённым счётом, от свежих к старым. */
+    @EntityGraph(attributePaths = {"tournament", "firstTeam", "secondTeam", "stadium"})
+    @Query(
+            """
+            SELECT m FROM MatchEntity m
+            JOIN m.tournament tournament
+            JOIN m.firstTeam firstTeam
+            JOIN m.secondTeam secondTeam
+            WHERE m.end <= :endedBy AND m.resultConfirmedAt IS NOT NULL
+            """ + TITLE_FILTER + "ORDER BY m.end DESC, m.id DESC"
+    )
+    Page<MatchEntity> findResults(
+            @Param("endedBy") Instant endedBy, @Param("titlePattern") String titlePattern,
             Pageable pageable
     );
 

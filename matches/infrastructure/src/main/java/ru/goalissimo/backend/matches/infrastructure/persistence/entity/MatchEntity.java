@@ -72,4 +72,13 @@ public class MatchEntity {
 
     @Column(name = "end_time", nullable = false)
     private Instant end;
+
+    @Column(name = "first_team_score")
+    private Integer firstTeamScore;
+
+    @Column(name = "second_team_score")
+    private Integer secondTeamScore;
+
+    @Column(name = "result_confirmed_at")
+    private Instant resultConfirmedAt;
 }
