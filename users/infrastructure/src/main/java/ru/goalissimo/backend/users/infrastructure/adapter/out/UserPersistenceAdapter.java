@@ -1,5 +1,6 @@
 package ru.goalissimo.backend.users.infrastructure.adapter.out;
 
+import java.util.Set;
 import java.util.function.LongConsumer;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -66,7 +67,7 @@ public class UserPersistenceAdapter implements UserRegisterOutPort {
     @Override
     @Transactional
     public UserModel save(UserModel user, UserRole role) {
-        return persist(user, role, null);
+        return persist(user, Set.of(role), null);
     }
 
     /**
@@ -84,7 +85,7 @@ public class UserPersistenceAdapter implements UserRegisterOutPort {
     @Transactional
     public UserModel savePlayer(UserModel user, UserRole role, PlayerProfile profile) {
         var handedness = profile.getHandedness();
-        return persist(user, role, userId -> userRepository.insertPlayer(
+        return persist(user, Set.of(role), userId -> userRepository.insertPlayer(
                 userId, profile.getHeightMeters(), profile.getWeightKilograms(),
                 handedness == null ? null : handedness.name()
         ));
@@ -105,7 +106,7 @@ public class UserPersistenceAdapter implements UserRegisterOutPort {
     @Override
     @Transactional
     public UserModel saveCoach(UserModel user, UserRole role, CoachProfile profile) {
-        return persist(user, role, userId -> userRepository.insertCoachAndTeamRequest(
+        return persist(user, Set.of(role), userId -> userRepository.insertCoachAndTeamRequest(
                 userId, profile.getQualificationLevel(), profile.getCoachesSince(),
                 profile.getTeamId()
         ));
@@ -125,17 +126,17 @@ public class UserPersistenceAdapter implements UserRegisterOutPort {
     @Override
     @Transactional
     public UserModel saveReferee(UserModel user, UserRole role, RefereeProfile profile) {
-        return persist(user, role, userId -> userRepository.insertReferee(
+        return persist(user, Set.of(role), userId -> userRepository.insertReferee(
                 userId, profile.getQualificationLevel(), profile.getRefereeSince()
         ));
     }
 
     /**
-     * Сохраняет учётную запись, базовую роль и профиль организатора в одной транзакции.
+     * Сохраняет учётную запись, назначенные роли и профиль организатора в одной транзакции.
      * При ошибке все изменения откатываются.
      *
      * @param user новая учётная запись
-     * @param role базовая роль
+     * @param roles назначенные сервером роли
      * @param profile профиль организатора
      * @return сохранённая учётная запись с идентификатором
      * @throws UserEmailAlreadyExists если адрес уже занят
@@ -143,18 +144,18 @@ public class UserPersistenceAdapter implements UserRegisterOutPort {
      */
     @Override
     @Transactional
-    public UserModel saveOrganizer(UserModel user, UserRole role, OrganizerProfile profile) {
-        return persist(user, role, userId -> userRepository.insertOrganizer(
+    public UserModel saveOrganizer(UserModel user, Set<UserRole> roles, OrganizerProfile profile) {
+        return persist(user, roles, userId -> userRepository.insertOrganizer(
                 userId, profile.getContactEmail(), profile.getContactPhone()
         ));
     }
 
-    private UserModel persist(UserModel user, UserRole role, LongConsumer saveProfile) {
+    private UserModel persist(UserModel user, Set<UserRole> roles, LongConsumer saveProfile) {
         UserEntity entity = userPersistenceMapper.toEntity(user);
         try {
             // Проверяем ограничение сразу, даже если запись участвует во внешней транзакции.
             UserEntity saved = userRepository.saveAndFlush(entity);
-            userRepository.insertAuthority(saved.getId(), role.name());
+            roles.forEach(role -> userRepository.insertAuthority(saved.getId(), role.name()));
             if (saveProfile != null) {
                 saveProfile.accept(saved.getId());
             }

@@ -40,7 +40,9 @@ import ru.goalissimo.backend.users.domain.model.UserRole;
 class GoalissimoApplicationTests {
 
     private static final String AUTHORITY_TITLE = "authority_title";
+    private static final String AUTHORIZATION_HEADER = "Authorization";
     private static final String REGISTER_URL = "/api/v1/users/register";
+    private static final String ME_URL = "/api/v1/auth/me";
     private static final String PASSWORD = "test-password";
 
     /**
@@ -107,6 +109,21 @@ class GoalissimoApplicationTests {
                 .list();
 
         assertThat(roles).containsExactly(UserRole.ROLE_USER.name());
+    }
+
+    @Test
+    void basic_registration_grants_only_user_role_and_cannot_create_tournament() throws Exception {
+        String username = "basic-tournament-user";
+        mvc.perform(registrationRequest(username, PASSWORD)).andExpect(status().isCreated());
+
+        String bearer = login(username);
+        var profile = mvc.perform(get(ME_URL).header(AUTHORIZATION_HEADER, bearer));
+        var tournament = mvc.perform(tournamentRequest(bearer));
+
+        profile.andExpect(status().isOk())
+                .andExpect(jsonPath("$.roles[0]").value(UserRole.ROLE_USER.name()))
+                .andExpect(jsonPath("$.roles.length()").value(1));
+        assertThat(tournament.andReturn().getResponse().getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
     }
 
     @Test
@@ -276,31 +293,42 @@ class GoalissimoApplicationTests {
     }
 
     @Test
-    void organizer_registration_saves_profile_with_basic_authority() throws Exception {
+    void organizer_registration_saves_profile_and_grants_tournament_creation_access() throws Exception {
+        // Arrange
+        String username = "new-organizer";
         String body =
                 """
                 {
-                  "username":"new-organizer", "password":"test-password", "fullName":"Новый Организатор",
+                  "username":"%s", "password":"test-password", "fullName":"Новый Организатор",
                   "email":"account-organizer@example.test", "gender":"FEMALE", "requestedRole":"ORGANIZER",
                   "organizer":{"contactEmail":"events@example.test","contactPhone":"+7 900 000 00 00"}
                 }
-                """;
+                """.formatted(username);
+
+        // Act
         mvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.username").value("new-organizer"));
+                .andExpect(jsonPath("$.username").value(username));
+        String bearer = login(username);
+        var profile = mvc.perform(get(ME_URL).header(AUTHORIZATION_HEADER, bearer));
+        var tournament = mvc.perform(tournamentRequest(bearer));
 
+        // Assert
+        profile.andExpect(status().isOk())
+                .andExpect(jsonPath("$.roles[0]").value(UserRole.ROLE_ORGANIZER.name()))
+                .andExpect(jsonPath("$.roles[1]").value(UserRole.ROLE_USER.name()))
+                .andExpect(jsonPath("$.roles.length()").value(2));
+        tournament.andExpect(status().isCreated()).andExpect(jsonPath("$.id").isNumber());
         var organizer = jdbc.sql(
                     """
-                    select o.contact_email, o.contact_phone, a.authority_title
+                    select o.contact_email, o.contact_phone
                     from users u join organizers o on o.user_id = u.user_id
-                    join authorities a on a.user_id = u.user_id
-                    where u.username = 'new-organizer'
+                    where u.username = :username
                     """)
+                .param("username", username)
                 .query().singleRow();
-
         assertThat(organizer).containsEntry("contact_email", "events@example.test")
-                .containsEntry("contact_phone", "+7 900 000 00 00")
-                .containsEntry(AUTHORITY_TITLE, UserRole.ROLE_USER.name());
+                .containsEntry("contact_phone", "+7 900 000 00 00");
     }
 
     @Test
@@ -432,6 +460,23 @@ class GoalissimoApplicationTests {
     private MockHttpServletRequestBuilder registrationRequest(String username, String password) {
         String body = "{\"username\":\"%s\",\"password\":\"%s\"}".formatted(username, password);
         return post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    @SuppressWarnings("PMD.SignatureDeclareThrowsException")
+    private String login(String username) throws Exception {
+        String body = "{\"username\":\"%s\",\"password\":\"%s\"}".formatted(username, PASSWORD);
+        return mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getHeader(AUTHORIZATION_HEADER);
+    }
+
+    private MockHttpServletRequestBuilder tournamentRequest(String bearer) {
+        String body =
+                """
+                {"title":"Кубок", "playersPerTeam":7, "plannedTeamCount":16, "format":"CUP"}
+                """;
+        return post("/api/v1/tournaments").contentType(MediaType.APPLICATION_JSON)
+                .header(AUTHORIZATION_HEADER, bearer).content(body);
     }
 
     private String passwordHash(String username) {

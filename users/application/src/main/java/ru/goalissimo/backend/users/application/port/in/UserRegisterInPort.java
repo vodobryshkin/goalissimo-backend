@@ -57,7 +57,7 @@ public interface UserRegisterInPort {
     UserRegisterResult registerReferee(RefereeRegistrationCommand command);
 
     /**
-     * Регистрирует учётную запись с профилем организатора и базовой ролью.
+     * Регистрирует учётную запись с профилем организатора и ролями ROLE_USER и ROLE_ORGANIZER.
      *
      * @param command данные учётной записи и профиля
      * @return идентификатор и логин сохранённого организатора
