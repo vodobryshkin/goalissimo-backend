@@ -1,5 +1,6 @@
 package ru.goalissimo.backend.tournaments.infrastructure.persistence.repository;
 
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -33,6 +34,50 @@ public interface TournamentRepository extends JpaRepository<TournamentEntity, Lo
             WHERE tournament_id = :tournamentId FOR KEY SHARE
             """, nativeQuery = true)
     Optional<Long> lockTournamentKey(@Param(TOURNAMENT_ID_PARAM) long tournamentId);
+
+    /**
+     * Возвращает размер состава под блокировкой. Пустой результат означает, что команда не
+     * участвует.
+     */
+    @Query(value =
+            """
+            SELECT t.players_per_team FROM teams_tournaments tt
+            JOIN tournaments t USING (tournament_id)
+            WHERE tt.tournament_id = :tournamentId AND tt.team_id = :team
+            FOR KEY SHARE OF tt
+            """, nativeQuery = true)
+    Optional<Integer> playersPerTeam(
+            @Param(TOURNAMENT_ID_PARAM) long tournamentId,
+            @Param("team") long team
+    );
+
+    /**
+     * Читает утверждённый состав команды.
+     */
+    @Query(value =
+            """
+            SELECT player_id FROM tournament_team_roster_players
+            WHERE tournament_id = :tournamentId AND team_id = :team
+            ORDER BY player_id
+            """, nativeQuery = true)
+    List<Long> confirmedPlayers(
+            @Param(TOURNAMENT_ID_PARAM) long tournamentId,
+            @Param("team") long team
+    );
+
+    /**
+     * Копирует состав команды для турнира.
+     */
+    @Query(value =
+            """
+            WITH saved AS (
+                INSERT INTO tournament_team_roster_players (tournament_id, team_id, player_id)
+                SELECT :tournamentId, team_id, player_id FROM teams_players WHERE team_id = :team
+                RETURNING player_id
+            )
+            SELECT player_id FROM saved ORDER BY player_id
+            """, nativeQuery = true)
+    List<Long> copyRoster(@Param(TOURNAMENT_ID_PARAM) long tournamentId, @Param("team") long team);
 
     /**
      * Блокирует турнир до завершения изменения состава.
@@ -88,4 +133,13 @@ public interface TournamentRepository extends JpaRepository<TournamentEntity, Lo
             @Param(TOURNAMENT_ID_PARAM) long tournamentId,
             @Param("teamId") long teamId
     );
+
+    /**
+     * Возвращает актуальную версию состава участников.
+     */
+    @Query(value =
+            """
+            SELECT t.rosterRevision FROM TournamentEntity t WHERE t.id = :tournamentId
+            """)
+    long rosterRevision(@Param(TOURNAMENT_ID_PARAM) long tournamentId);
 }
