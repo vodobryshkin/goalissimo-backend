@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import ru.goalissimo.backend.tournaments.application.dto.CreateTeamCommand;
+import ru.goalissimo.backend.tournaments.application.dto.MyTeamSummary;
 import ru.goalissimo.backend.tournaments.application.dto.TeamDetails;
 import ru.goalissimo.backend.tournaments.application.dto.TeamPage;
 import ru.goalissimo.backend.tournaments.application.dto.TeamPlayer;
@@ -34,10 +35,14 @@ import ru.goalissimo.backend.tournaments.infrastructure.dto.web.TeamRosterRespon
  * HTTP-операции с командами и их составами.
  */
 @RestController
+@SuppressWarnings("PMD.ExcessiveImports")
 public class TeamManagementController {
 
     /** Путь к каталогу команд. */
     public static final String TEAMS_PATH = "/api/v1/teams";
+
+    /** Путь к списку команд текущего пользователя. */
+    public static final String MY_TEAMS_PATH = "/api/v1/teams/mine";
 
     private static final String USER_ID_CLAIM = "claims['user_id']";
     private static final String TEAM_ID = "teamId";
@@ -87,6 +92,22 @@ public class TeamManagementController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_TEAM_PAGINATION");
         }
         return catalog.list(query, page, size);
+    }
+
+    /**
+     * Возвращает команды текущего пользователя.
+     *
+     * @apiNote В список входят текущие команды игрока и команды подтверждённого тренера.
+     *     Команда с двумя ролями возвращается один раз. Сортировка по названию и идентификатору.
+     * @param userId идентификатор пользователя из проверенного JWT
+     * @return 200 со списком команд или пустым массивом, 401 без действительного JWT
+     * @ignoreParams userId
+     */
+    @GetMapping(MY_TEAMS_PATH)
+    public List<MyTeamSummary> listMine(
+            @AuthenticationPrincipal(expression = USER_ID_CLAIM) Number userId
+    ) {
+        return catalog.listMine(userId.longValue());
     }
 
     /**

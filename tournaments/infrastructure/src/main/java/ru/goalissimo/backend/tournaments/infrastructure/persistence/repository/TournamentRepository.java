@@ -2,6 +2,8 @@ package ru.goalissimo.backend.tournaments.infrastructure.persistence.repository;
 
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -17,6 +19,34 @@ public interface TournamentRepository extends JpaRepository<TournamentEntity, Lo
      * Имя параметра идентификатора турнира.
      */
     String TOURNAMENT_ID_PARAM = "tournamentId";
+
+    /** Общий отбор турниров пользователя для выборки страницы и подсчёта её размера. */
+    String MY_TOURNAMENTS =
+            """
+            FROM tournaments t
+            WHERE t.organizer_id IN (SELECT organizer_id FROM organizers WHERE user_id = :userId)
+               OR t.tournament_id IN (
+                    SELECT r.tournament_id
+                    FROM players p JOIN tournament_team_roster_players r USING (player_id)
+                    JOIN teams_tournaments tt USING (tournament_id, team_id)
+                    WHERE p.user_id = :userId
+                    UNION ALL
+                    SELECT tt.tournament_id
+                    FROM coaches c JOIN teams_coaches tc USING (coach_id)
+                    JOIN teams_tournaments tt USING (team_id)
+                    WHERE c.user_id = :userId
+                    UNION ALL
+                    SELECT m.tournament_id
+                    FROM referees r JOIN matches m USING (referee_id)
+                    WHERE r.user_id = :userId
+               )
+            """;
+
+    /** Читает турниры пользователя с пагинацией и устойчивым порядком. */
+    @Query(value = "SELECT t.* " + MY_TOURNAMENTS
+            + "ORDER BY t.start_date DESC NULLS LAST, t.tournament_id DESC",
+            countQuery = "SELECT COUNT(*) " + MY_TOURNAMENTS, nativeQuery = true)
+    Page<TournamentEntity> findMine(@Param("userId") long userId, Pageable pageable);
 
     /**
      * Возвращает ID организатора, если у пользователя есть профиль организатора.

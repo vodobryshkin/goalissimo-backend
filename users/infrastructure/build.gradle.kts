@@ -746,12 +746,14 @@ tasks.named("smartDocOpenApi") {
         val teamList = (paths[teamCatalog] as Map<*, *>)["get"] as MutableMap<String, Any>
         @Suppress("UNCHECKED_CAST")
         val playerList = (paths["/api/v1/players"] as Map<*, *>)["get"] as MutableMap<String, Any>
+        @Suppress("UNCHECKED_CAST")
+        val myTournaments = (paths["/api/v1/tournaments/mine"] as Map<*, *>)["get"] as MutableMap<String, Any>
         val pageParameters = mapOf(
             "query" to mapOf("type" to "string"),
             "page" to mapOf("type" to "integer", "format" to "int32", "minimum" to 0, "default" to 0),
             "size" to mapOf("type" to "integer", "format" to "int32", "minimum" to 1, "maximum" to 100, "default" to 20)
         )
-        listOf(upcoming, teamList, playerList).forEach { operation ->
+        listOf(upcoming, teamList, playerList, myTournaments).forEach { operation ->
             operation["security"] = listOf(mapOf("bearerAuth" to emptyList<String>()))
             (operation["parameters"] as List<*>).forEach { parameter ->
                 @Suppress("UNCHECKED_CAST")
@@ -796,6 +798,41 @@ tasks.named("smartDocOpenApi") {
         definition(teamItems)["required"] = listOf("id", "title", "logoLink")
         model(teamItems)["id"] = positiveId
         model(teamItems)["logoLink"] = mapOf("type" to listOf("string", "null"))
+
+        @Suppress("UNCHECKED_CAST")
+        val myTeams = (paths["/api/v1/teams/mine"] as Map<*, *>)["get"] as MutableMap<String, Any>
+        myTeams["security"] = teamList.getValue("security")
+        @Suppress("UNCHECKED_CAST")
+        val myTeamResponses = myTeams["responses"] as MutableMap<String, Any>
+        myTeamResponses["401"] = upcomingResponses.getValue("401")
+        @Suppress("UNCHECKED_CAST")
+        val myTeamSuccess = myTeamResponses.getValue("200") as MutableMap<String, Any>
+        useJsonContent(myTeamSuccess)
+        val myTeamMedia = media(myTeamSuccess)
+        myTeamMedia.remove("examples")
+        val myTeamSchema = (myTeamMedia["schema"] as Map<*, *>)["items"] as Map<*, *>
+        definition(myTeamSchema)["required"] = listOf("id", "title", "logoLink", "roles")
+        model(myTeamSchema)["id"] = positiveId
+        model(myTeamSchema)["logoLink"] = mapOf("type" to listOf("string", "null"))
+        model(myTeamSchema)["roles"] = mapOf(
+            "type" to "array", "items" to stringEnum("ROLE_PLAYER", "ROLE_COACH"),
+            "minItems" to 1, "uniqueItems" to true
+        )
+
+        @Suppress("UNCHECKED_CAST")
+        val myTournamentResponses = myTournaments["responses"] as MutableMap<String, Any>
+        listOf("400", "401").forEach { myTournamentResponses[it] = upcomingResponses.getValue(it) }
+        @Suppress("UNCHECKED_CAST")
+        val myTournamentSuccess = myTournamentResponses.getValue("200") as MutableMap<String, Any>
+        useJsonContent(myTournamentSuccess)
+        val myTournamentMedia = media(myTournamentSuccess)
+        myTournamentMedia.remove("examples")
+        val myTournamentPage = describePage(myTournamentMedia["schema"] as Map<*, *>)
+        val myTournamentItem = (myTournamentPage["items"] as Map<*, *>)["items"] as Map<*, *>
+        definition(myTournamentItem)["required"] = listOf("id", "title", "format", "startDate")
+        model(myTournamentItem)["id"] = positiveId
+        model(myTournamentItem)["format"] = format
+        model(myTournamentItem)["startDate"] = mapOf("type" to listOf("string", "null"), "format" to "date")
 
         @Suppress("UNCHECKED_CAST")
         val playerListResponses = playerList["responses"] as MutableMap<String, Any>

@@ -7,7 +7,9 @@ import org.springframework.context.annotation.Configuration;
 import ru.goalissimo.backend.tournaments.application.port.in.CreateTournamentInPort;
 import ru.goalissimo.backend.tournaments.application.port.in.FindConfirmedTournamentDrawInPort;
 import ru.goalissimo.backend.tournaments.application.port.in.FindTournamentStadiumsInPort;
+import ru.goalissimo.backend.tournaments.application.port.in.ListMyTournamentsInPort;
 import ru.goalissimo.backend.tournaments.application.port.in.SubmitTournamentApplicationInPort;
+import ru.goalissimo.backend.tournaments.application.port.out.FindMyTournamentsOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.FindOrganizerOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.RemoveTournamentTeamOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.SaveTournamentOutPort;
@@ -46,6 +48,17 @@ public class TournamentConfiguration {
             FindOrganizerOutPort organizers, SaveTournamentOutPort tournaments
     ) {
         return new CreateTournamentUseCase(organizers, tournaments);
+    }
+
+    /**
+     * Создаёт входной порт чтения турниров пользователя.
+     *
+     * @param tournaments чтение связанных турниров
+     * @return сценарий просмотра турниров пользователя
+     */
+    @Bean
+    public ListMyTournamentsInPort listMyTournaments(FindMyTournamentsOutPort tournaments) {
+        return tournaments::findByUserId;
     }
 
     /**

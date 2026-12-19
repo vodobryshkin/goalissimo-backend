@@ -1,5 +1,7 @@
 package ru.goalissimo.backend.tournaments.application.usecase;
 
+import java.util.List;
+import ru.goalissimo.backend.tournaments.application.dto.MyTeamSummary;
 import ru.goalissimo.backend.tournaments.application.dto.TeamPage;
 import ru.goalissimo.backend.tournaments.application.port.in.ListTeamsInPort;
 import ru.goalissimo.backend.tournaments.application.port.out.FindTeamsOutPort;
@@ -22,5 +24,11 @@ public final class ListTeamsUseCase implements ListTeamsInPort {
     @Override
     public TeamPage list(String query, int page, int size) {
         return teams.findByTitle(query.strip(), page, size);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public List<MyTeamSummary> listMine(long userId) {
+        return teams.findByUserId(userId);
     }
 }
