@@ -98,6 +98,51 @@ public interface MatchRepository extends JpaRepository<MatchEntity, Long> {
             """, nativeQuery = true)
     boolean canEdit(long matchId, long userId, boolean organizer, boolean referee);
 
+    /**
+     * Блокирует запись матча для согласования назначения с записью событий и счёта.
+     *
+     * @param matchId идентификатор матча
+     * @return идентификатор пользователя-владельца или пустой результат для неизвестного матча
+     */
+    @Query(value =
+            """
+            SELECT o.user_id FROM matches m
+            JOIN tournaments t ON t.tournament_id = m.tournament_id
+            JOIN organizers o ON o.organizer_id = t.organizer_id
+            WHERE m.match_id = ?1 FOR UPDATE OF m
+            """, nativeQuery = true)
+    Optional<Long> lockMatchOwner(long matchId);
+
+    /**
+     * Проверяет роль судьи, блокируя профиль и найденную роль до фиксации назначения.
+     *
+     * @param refereeId идентификатор профиля судьи
+     * @return наличие роли судьи или пустой результат для неизвестного профиля
+     */
+    @Query(value =
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM authorities a
+                WHERE a.user_id = r.user_id AND a.authority_title = 'ROLE_REFEREE'
+                FOR SHARE
+            ) FROM referees r WHERE r.referee_id = ?1 FOR SHARE
+            """, nativeQuery = true)
+    Optional<Boolean> findRefereeRole(int refereeId);
+
+    /**
+     * Заменяет судью, пропуская запись при повторном назначении того же профиля.
+     *
+     * @param matchId идентификатор заблокированного матча
+     * @param refereeId идентификатор профиля судьи
+     */
+    @Modifying
+    @Query(value =
+            """
+            UPDATE matches SET referee_id = ?2
+            WHERE match_id = ?1 AND referee_id IS DISTINCT FROM ?2
+            """, nativeQuery = true)
+    void assignReferee(long matchId, int refereeId);
+
     /** Записывает счёт и время его подтверждения, если счёт изменился. */
     @Modifying
     @Query(value =

@@ -107,6 +107,7 @@ public class MatchController {
      * Карточка опубликованного матча.
      *
      * @apiNote Возвращает карточку матча по идентификатору независимо от времени начала.
+     *     Поле refereeId содержит ID профиля судьи или null до назначения.
      *     Если матч завершился и итоговый счёт подтверждён, в карточке есть поле score.
      *     Для доступа нужен действительный JWT любой роли.
      *
@@ -142,6 +143,7 @@ public class MatchController {
                 new MatchReference(match.firstTeamId(), details.firstTeamTitle()),
                 new MatchReference(match.secondTeamId(), details.secondTeamTitle()),
                 new MatchReference(match.stadiumId(), details.stadiumTitle()),
+                match.refereeId(),
                 match.start(),
                 match.end(),
                 details.score()

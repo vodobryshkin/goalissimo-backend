@@ -170,33 +170,49 @@ class MatchEventsHttpTests {
         // Arrange
         var matches = matches(false);
         long player = playerInRoster(matches.first());
-        long referee = referee("assigned");
-        jdbc.sql(
-                """
-                UPDATE matches SET referee_id = (SELECT referee_id FROM referees WHERE user_id = :referee)
-                WHERE match_id = :match
-                """).param("referee", referee).param(MATCH_PARAMETER, matches.first()).update();
+        long previous = fixtures.user("previous-event-referee");
+        int previousProfile = fixtures.eligibleReferee(previous);
+        long referee = fixtures.user("replacement-event-referee");
+        int profile = fixtures.eligibleReferee(referee);
         String ownerAuth = bearer(matches.owner(), UserRole.ROLE_ORGANIZER);
         String refereeAuth = bearer(referee, UserRole.ROLE_REFEREE);
         String payload = "{\"type\":\"GOAL\",\"description\":\"Гол\",\"playerId\":%d}".formatted(player);
 
         // Act
+        mvc.perform(MatchRefereeRequests.assign(matches.first(), previousProfile)
+                        .header(HttpHeaders.AUTHORIZATION, ownerAuth))
+                .andExpect(status().isNoContent());
+        mvc.perform(MatchRefereeRequests.assign(matches.first(), profile)
+                        .header(HttpHeaders.AUTHORIZATION, ownerAuth))
+                .andExpect(status().isNoContent());
         mvc.perform(write(POST, EVENTS_PATH, ownerAuth, matches.first()).content(payload))
-                .andExpect(status().isCreated()).andExpect(jsonPath(PLAYER_PATH).value(player));
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath(PLAYER_PATH).value(player));
+
         long event = eventIdForMatch(matches.first());
+        mvc.perform(write(PATCH, EVENT_PATH, bearer(previous, UserRole.ROLE_REFEREE), matches.first(), event)
+                        .content(CHANGE))
+                .andExpect(status().isForbidden());
+
         String changed = mvc.perform(write(PATCH, EVENT_PATH, refereeAuth, matches.first(), event).content(CHANGE))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(PLAYER_PATH).value(player))
                 .andExpect(jsonPath("$.type").value("GOAL"))
                 .andExpect(jsonPath("$.description").value("Исправленное описание"))
                 .andReturn().getResponse().getContentAsString();
+
         mvc.perform(write(PATCH, EVENT_PATH, refereeAuth, matches.first(), event)
                         .content("{\"playerId\":null}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath(DETAIL).value(GOAL_PLAYER_REQUIRED));
-        String persisted = mvc.perform(get(EVENT_PATH, matches.first(), event).header(HttpHeaders.AUTHORIZATION, ownerAuth))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        mvc.perform(write(DELETE, EVENT_PATH, refereeAuth, matches.first(), event)).andExpect(status().isNoContent());
+
+        String persisted = mvc.perform(get(EVENT_PATH, matches.first(), event)
+                        .header(HttpHeaders.AUTHORIZATION, ownerAuth))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        mvc.perform(write(DELETE, EVENT_PATH, refereeAuth, matches.first(), event))
+                .andExpect(status().isNoContent());
         mvc.perform(get(EVENT_PATH, matches.first(), event).header(HttpHeaders.AUTHORIZATION, ownerAuth))
                 .andExpect(status().isNotFound());
 
@@ -311,8 +327,7 @@ class MatchEventsHttpTests {
 
     private long referee(String name) {
         long user = fixtures.user(name + "-" + UUID.randomUUID());
-        jdbc.sql("INSERT INTO referees (user_id, referee_qualification_level) VALUES (:user, 'A')")
-                .param("user", user).update();
+        fixtures.eligibleReferee(user);
         return user;
     }
 
