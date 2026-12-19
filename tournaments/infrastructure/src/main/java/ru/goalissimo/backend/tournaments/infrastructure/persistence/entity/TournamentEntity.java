@@ -48,6 +48,9 @@ public class TournamentEntity {
     @Column(name = "groups_per_tournament")
     private Integer groupCount;
 
+    @Column(name = "roster_revision", insertable = false, updatable = false)
+    private long rosterRevision;
+
     @Column(name = "start_date")
     private LocalDate startDate;
 
