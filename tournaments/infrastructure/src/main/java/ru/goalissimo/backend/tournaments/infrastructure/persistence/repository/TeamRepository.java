@@ -144,4 +144,14 @@ public interface TeamRepository extends JpaRepository<TeamEntity, Long> {
             WHERE tt.tournament_id = :tournamentId ORDER BY t.team_id
             """, nativeQuery = true)
     List<TournamentTeam> findParticipants(@Param("tournamentId") long tournamentId);
+
+    /**
+     * Блокирует команды по возрастанию ID.
+     */
+    @Query(value =
+            """
+            SELECT team_id FROM teams
+            WHERE team_id IN (:ids) ORDER BY team_id FOR NO KEY UPDATE
+            """, nativeQuery = true)
+    List<Long> lockTeams(@Param("ids") List<Long> ids);
 }
