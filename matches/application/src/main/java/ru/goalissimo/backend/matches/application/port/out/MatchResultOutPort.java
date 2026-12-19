@@ -4,8 +4,9 @@ import java.time.Instant;
 import java.util.Optional;
 import ru.goalissimo.backend.matches.application.dto.MatchEditor;
 import ru.goalissimo.backend.matches.domain.model.MatchGoalTotals;
+import ru.goalissimo.backend.matches.domain.model.MatchOutcome;
 
-/** Читает данные для проверки результата и сохраняет подтверждённый счёт. */
+/** Читает данные для проверки и сохраняет подтверждённый результат. */
 public interface MatchResultOutPort {
 
     /** Выполняет все проверки и запись результата в одной транзакции. */
@@ -20,6 +21,9 @@ public interface MatchResultOutPort {
     /** Подсчитывает голы по командам и события с неопределённой командой. */
     MatchGoalTotals countGoals(long matchId);
 
-    /** Сохраняет счёт и время его подтверждения. */
-    void confirm(long matchId, int firstTeamScore, int secondTeamScore, Instant confirmedAt);
+    /** Сохраняет счёт, исход и время подтверждения. */
+    void confirm(
+            long matchId, int firstTeamScore, int secondTeamScore,
+            MatchOutcome outcome, Instant confirmedAt
+    );
 }

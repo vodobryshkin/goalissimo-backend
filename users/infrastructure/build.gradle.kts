@@ -792,7 +792,7 @@ tasks.named("smartDocOpenApi") {
             )))
         ))
 
-        fun matchItemOperation(
+        fun itemOperation(
             path: String,
             description: String,
             notFound: String,
@@ -803,7 +803,7 @@ tasks.named("smartDocOpenApi") {
             operation["security"] = upcoming.getValue("security")
             @Suppress("UNCHECKED_CAST")
             val generatedParameters = operation["parameters"] as List<Map<String, Any>>
-            val examples = mapOf("matchId" to 42, "eventId" to 8137)
+            val examples = mapOf("matchId" to 42, "eventId" to 8137, "teamId" to 7)
             // Smart-doc пропускает параметры, если имя в @PathVariable задано константой.
             operation["parameters"] = Regex("""\{([^}]+)}""").findAll(path).map { match ->
                 val name = match.groupValues[1]
@@ -825,7 +825,29 @@ tasks.named("smartDocOpenApi") {
             return media(success)
         }
 
-        val matchDetailsMedia = matchItemOperation(
+        val teamStatisticsMedia = itemOperation(
+            "/api/v1/statistics/teams/{teamId}", "Статистика по завершённым матчам с подтверждённым исходом",
+            "Команда отсутствует", "teamId должен быть положительным целым числом формата int64"
+        )
+        teamStatisticsMedia.remove("examples")
+        val teamStatistics = teamStatisticsMedia.getValue("schema") as Map<*, *>
+        definition(teamStatistics)["required"] = listOf("teamId", "played", "wins", "winPercent")
+        val teamStatisticsFields = model(teamStatistics)
+        teamStatisticsFields["teamId"] = positiveId
+        val nonNegativeLong = mapOf("type" to "integer", "format" to "int64", "minimum" to 0)
+        listOf("played", "wins").forEach { teamStatisticsFields[it] = nonNegativeLong }
+        teamStatisticsFields["winPercent"] = mapOf(
+            "type" to listOf("number", "null"), "minimum" to 0, "maximum" to 100,
+            "description" to "Процент побед, округлённый до двух знаков, или null, если сыгранных матчей нет"
+        )
+        teamStatisticsMedia["examples"] = mapOf(
+            "played" to mapOf("summary" to "Команда сыграла три матча", "value" to
+                mapOf("teamId" to 7, "played" to 3, "wins" to 2, "winPercent" to 66.67)),
+            "empty" to mapOf("summary" to "Сыгранных матчей нет", "value" to
+                mapOf("teamId" to 7, "played" to 0, "wins" to 0, "winPercent" to null))
+        )
+
+        val matchDetailsMedia = itemOperation(
             "/api/v1/matches/{matchId}", "Карточка матча. Завершённый матч с подтверждённым счётом содержит score.",
             "Опубликованный матч отсутствует"
         )
@@ -833,12 +855,12 @@ tasks.named("smartDocOpenApi") {
         matchDetailsMedia["schema"] = upcomingItems
 
         val matchEventsPath = "/api/v1/matches/{matchId}/events"
-        val matchEventMedia = matchItemOperation(
+        val matchEventMedia = itemOperation(
             matchEventsPath,
             "События в порядке идентификаторов. Для матча без событий возвращается [].",
             "Опубликованный матч с таким идентификатором отсутствует"
         )
-        val singleMatchEventMedia = matchItemOperation(
+        val singleMatchEventMedia = itemOperation(
             "$matchEventsPath/{eventId}",
             "Событие указанного матча",
             "Опубликованный матч или событие отсутствует либо событие принадлежит другому матчу",
@@ -907,14 +929,19 @@ tasks.named("smartDocOpenApi") {
 
         val matchResultPath = "/api/v1/matches/{matchId}/result"
         teamOperation(
-            matchResultPath, "put", "204", "Итоговый счёт подтверждён", editorRequired,
+            matchResultPath, "put", "204", "Итоговый счёт и исход подтверждены", editorRequired,
+            "400" to ("Некорректный счёт или неизвестный либо пропущенный result. " +
+                "MATCH_SCORE_OUTCOME_MISMATCH, если исход не соответствует счёту"),
             "404" to "Опубликованный матч отсутствует",
             "409" to ("MATCH_NOT_ENDED до окончания матча, MATCH_RESULT_SCORE_MISMATCH при расхождении " +
                 "с голами или MATCH_GOAL_TEAM_UNRESOLVED, если команда гола не определена"),
             hasBody = true
         )
         val resultRequest = requiredRequestSchema(matchResultPath, "put")
-        definition(resultRequest)["required"] = scoreFields
+        definition(resultRequest).putAll(mapOf(
+            "required" to scoreFields + "result",
+            "example" to mapOf("firstTeamScore" to 0, "secondTeamScore" to 0, "result" to "DRAW_REGULATION")
+        ))
         scoreFields.forEach { model(resultRequest)[it] = nonNegativeInteger }
 
         val draftsPath = "$schedulePath/drafts"

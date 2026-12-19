@@ -8,11 +8,12 @@ import org.springframework.transaction.annotation.Transactional;
 import ru.goalissimo.backend.matches.application.dto.MatchEditor;
 import ru.goalissimo.backend.matches.application.port.out.MatchResultOutPort;
 import ru.goalissimo.backend.matches.domain.model.MatchGoalTotals;
+import ru.goalissimo.backend.matches.domain.model.MatchOutcome;
 import ru.goalissimo.backend.matches.infrastructure.persistence.entity.MatchEntity;
 import ru.goalissimo.backend.matches.infrastructure.persistence.repository.MatchEventRepository;
 import ru.goalissimo.backend.matches.infrastructure.persistence.repository.MatchRepository;
 
-/** Фиксирует подтверждённый счёт в PostgreSQL. */
+/** Фиксирует подтверждённый результат в PostgreSQL. */
 @Repository
 public class JpaMatchResultAdapter implements MatchResultOutPort {
 
@@ -55,8 +56,10 @@ public class JpaMatchResultAdapter implements MatchResultOutPort {
     /** {@inheritDoc} */
     @Override
     public void confirm(
-            long matchId, int firstTeamScore, int secondTeamScore, Instant confirmedAt
+            long matchId, int firstTeamScore, int secondTeamScore,
+            MatchOutcome outcome, Instant confirmedAt
     ) {
-        matches.confirmResult(matchId, firstTeamScore, secondTeamScore, confirmedAt);
+        matches.confirmResult(
+                matchId, firstTeamScore, secondTeamScore, outcome.name(), confirmedAt);
     }
 }

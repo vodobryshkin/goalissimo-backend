@@ -39,8 +39,10 @@ class MatchResultWriteHttpTests {
     private static final String MATCH_PARAMETER = "match";
     private static final String CARD = "/api/v1/matches/{matchId}";
     private static final String REFEREE_ID = "$.refereeId";
-    private static final String ZERO_SCORE = "{\"firstTeamScore\":0,\"secondTeamScore\":0}";
-    private static final String AWAY_GOAL = "{\"firstTeamScore\":0,\"secondTeamScore\":1}";
+    private static final String ZERO_SCORE =
+            "{\"firstTeamScore\":0,\"secondTeamScore\":0,\"result\":\"DRAW_REGULATION\"}";
+    private static final String AWAY_GOAL =
+            "{\"firstTeamScore\":0,\"secondTeamScore\":1,\"result\":\"SECOND_TEAM_WIN_REGULATION\"}";
 
     @Container
     @ServiceConnection
@@ -168,10 +170,49 @@ class MatchResultWriteHttpTests {
                 .andExpect(status().isConflict()).andExpect(jsonPath(DETAIL).value("MATCH_NOT_ENDED"));
         mvc.perform(write(Long.MAX_VALUE, match.owner(), UserRole.ROLE_ORGANIZER, ZERO_SCORE))
                 .andExpect(status().isNotFound());
-        mvc.perform(write(match.id(), match.owner(), UserRole.ROLE_ORGANIZER, "{\"firstTeamScore\":-1,\"secondTeamScore\":0}"))
+        String invalidScore =
+                "{\"firstTeamScore\":-1,\"secondTeamScore\":0,\"result\":\"SECOND_TEAM_WIN_REGULATION\"}";
+        mvc.perform(write(match.id(), match.owner(), UserRole.ROLE_ORGANIZER, invalidScore))
                 .andExpect(status().isBadRequest());
+        mvc.perform(write(match.id(), match.owner(), UserRole.ROLE_ORGANIZER,
+                "{\"firstTeamScore\":0,\"secondTeamScore\":0}")).andExpect(status().isBadRequest());
+        mvc.perform(write(match.id(), match.owner(), UserRole.ROLE_ORGANIZER,
+                "{\"firstTeamScore\":0,\"secondTeamScore\":0,\"result\":\"OTHER\"}")).andExpect(status().isBadRequest());
+        mvc.perform(write(match.id(), match.owner(), UserRole.ROLE_ORGANIZER,
+                "{\"firstTeamScore\":0,\"secondTeamScore\":0,\"result\":6}")).andExpect(status().isBadRequest());
 
         assertThat(storedScore(match.id())).isEmpty();
+    }
+
+    @Test
+    void rejects_an_outcome_that_does_not_match_the_score() throws Exception {
+        var match = publish("invalid-outcome", now().minusHours(1));
+        String invalidOutcome =
+                "{\"firstTeamScore\":0,\"secondTeamScore\":0,\"result\":\"FIRST_TEAM_WIN_REGULATION\"}";
+        mvc.perform(write(match.id(), match.owner(), UserRole.ROLE_ORGANIZER, invalidOutcome))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath(DETAIL).value("MATCH_SCORE_OUTCOME_MISMATCH"));
+        assertThat(storedScore(match.id())).isEmpty();
+    }
+
+    @Test
+    void updates_the_outcome_when_the_score_is_unchanged() throws Exception {
+        var match = publish("corrected-outcome", now().minusHours(1));
+        String penaltyWin =
+                "{\"firstTeamScore\":0,\"secondTeamScore\":0,\"result\":\"SECOND_TEAM_WIN_PENALTIES\"}";
+
+        mvc.perform(write(match.id(), match.owner(), UserRole.ROLE_ORGANIZER, ZERO_SCORE))
+                .andExpect(status().isNoContent());
+        mvc.perform(write(match.id(), match.owner(), UserRole.ROLE_ORGANIZER, penaltyWin))
+                .andExpect(status().isNoContent());
+
+        assertThat(jdbc.sql(
+                """
+                SELECT result FROM matches
+                WHERE match_id = :match AND first_team_score = 0 AND second_team_score = 0
+                    AND result_confirmed_at IS NOT NULL
+                """).param(MATCH_PARAMETER, match.id()).query(String.class).optional())
+                .contains("SECOND_TEAM_WIN_PENALTIES");
     }
 
     @Test

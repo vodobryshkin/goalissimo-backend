@@ -143,15 +143,19 @@ public interface MatchRepository extends JpaRepository<MatchEntity, Long> {
             """, nativeQuery = true)
     void assignReferee(long matchId, int refereeId);
 
-    /** Записывает счёт и время его подтверждения, если счёт изменился. */
+    /** Записывает счёт, исход и время подтверждения, если счёт или исход изменился. */
     @Modifying
     @Query(value =
             """
             UPDATE matches
-            SET first_team_score = ?2, second_team_score = ?3, result_confirmed_at = ?4
+            SET first_team_score = ?2, second_team_score = ?3, result = ?4, result_confirmed_at = ?5
             WHERE match_id = ?1 AND (
                 first_team_score IS DISTINCT FROM ?2 OR second_team_score IS DISTINCT FROM ?3
+                OR result IS DISTINCT FROM ?4
             )
             """, nativeQuery = true)
-    void confirmResult(long matchId, int firstTeamScore, int secondTeamScore, Instant confirmedAt);
+    void confirmResult(
+            long matchId, int firstTeamScore, int secondTeamScore,
+            String result, Instant confirmedAt
+    );
 }

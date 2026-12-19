@@ -11,7 +11,10 @@ include(
     "tournaments-infrastructure",
     "matches-domain",
     "matches-application",
-    "matches-infrastructure"
+    "matches-infrastructure",
+    "statistics-domain",
+    "statistics-application",
+    "statistics-infrastructure"
 )
 
 project(":users-domain").projectDir =
@@ -40,3 +43,12 @@ project(":matches-application").projectDir =
 
 project(":matches-infrastructure").projectDir =
     file("matches/infrastructure")
+
+project(":statistics-domain").projectDir =
+    file("statistics/domain")
+
+project(":statistics-application").projectDir =
+    file("statistics/application")
+
+project(":statistics-infrastructure").projectDir =
+    file("statistics/infrastructure")
