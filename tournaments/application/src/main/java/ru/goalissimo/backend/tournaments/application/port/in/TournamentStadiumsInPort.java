@@ -3,6 +3,7 @@ package ru.goalissimo.backend.tournaments.application.port.in;
 import java.util.List;
 import ru.goalissimo.backend.tournaments.application.dto.CreateTournamentStadiumCommand;
 import ru.goalissimo.backend.tournaments.application.dto.TournamentStadium;
+import ru.goalissimo.backend.tournaments.application.exception.PublishedMatchWindowException;
 import ru.goalissimo.backend.tournaments.application.exception.StadiumAccessException;
 import ru.goalissimo.backend.tournaments.domain.model.StadiumDetails;
 import ru.goalissimo.backend.tournaments.domain.model.StadiumWindow;
@@ -60,5 +61,22 @@ public interface TournamentStadiumsInPort {
      */
     TournamentStadium update(
             long userId, long tournamentId, long stadiumId, StadiumDetails details
+    );
+
+    /**
+     * Заменяет или удаляет выбранное окно. При конфликте транзакция сохраняет прежние окна.
+     *
+     * @param userId учётная запись владельца турнира
+     * @param tournamentId идентификатор турнира
+     * @param stadiumId идентификатор стадиона
+     * @param original обе исходные границы окна
+     * @param replacement новые границы или null для удаления
+     * @return площадка с актуальными окнами
+     * @throws StadiumAccessException если исходное окно отсутствует
+     * @throws PublishedMatchWindowException если опубликованный матч потерял бы покрытие
+     */
+    TournamentStadium changeWindow(
+            long userId, long tournamentId, long stadiumId,
+            StadiumWindow original, StadiumWindow replacement
     );
 }

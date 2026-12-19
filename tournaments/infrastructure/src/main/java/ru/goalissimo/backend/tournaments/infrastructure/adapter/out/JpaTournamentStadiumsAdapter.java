@@ -72,6 +72,15 @@ public class JpaTournamentStadiumsAdapter implements TournamentStadiumsOutPort {
         }
     }
 
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public boolean removeWindow(long tournamentId, long stadiumId, StadiumWindow window) {
+        return stadiums.removeWindow(
+                tournamentId, stadiumId, window.getStart(), window.getEnd()) == 1;
+    }
+
     private static List<TournamentStadium> readStadiums(List<StadiumWindowRow> rows) {
         List<TournamentStadium> result = new ArrayList<>();
         TournamentStadium entry = null;

@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import ru.goalissimo.backend.tournaments.application.exception.OrganizerProfileNotFoundException;
+import ru.goalissimo.backend.tournaments.application.exception.PublishedMatchWindowException;
 import ru.goalissimo.backend.tournaments.application.exception.StadiumAccessException;
 import ru.goalissimo.backend.tournaments.application.exception.TournamentNotFoundException;
 import ru.goalissimo.backend.tournaments.domain.exception.InvalidStadiumException;
@@ -59,6 +60,19 @@ public class TournamentStadiumsExceptionHandler {
     }
 
     /**
+     * Возвращает 409 с идентификатором матча, который потерял бы доступное время.
+     *
+     * @param failure конфликт опубликованного расписания
+     * @return описание конфликта с полем matchId
+     */
+    @ExceptionHandler(PublishedMatchWindowException.class)
+    public ProblemDetail publishedMatch(PublishedMatchWindowException failure) {
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, failure.getMessage());
+        problem.setProperty("matchId", failure.getMatchId());
+        return problem;
+    }
+
+    /**
      * Возвращает 404 при отсутствии турнира.
      *
      * @param failure ошибка поиска турнира
@@ -78,7 +92,7 @@ public class TournamentStadiumsExceptionHandler {
     @ExceptionHandler(StadiumAccessException.class)
     public ProblemDetail stadiumAccess(StadiumAccessException failure) {
         var status = switch (failure.getReason()) {
-            case STADIUM_NOT_LINKED -> HttpStatus.NOT_FOUND;
+            case STADIUM_NOT_LINKED, STADIUM_WINDOW_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case STADIUM_OWNER_REQUIRED -> HttpStatus.FORBIDDEN;
             case STADIUM_IDENTITY_CONFLICT -> HttpStatus.CONFLICT;
         };

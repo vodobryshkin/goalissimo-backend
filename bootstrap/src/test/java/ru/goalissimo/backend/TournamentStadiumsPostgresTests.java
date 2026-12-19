@@ -126,6 +126,25 @@ class TournamentStadiumsPostgresTests {
                 .isInstanceOf(StadiumAccessException.class).hasMessage("STADIUM_IDENTITY_CONFLICT");
     }
 
+    @Test
+    void changes_only_the_selected_composite_key_even_on_a_shared_stadium() {
+        long owner = organizer("venues-pg-window");
+        long tournament = tournament(owner);
+        long other = tournament(owner);
+        var sharingStart = new StadiumWindow(START, SECOND.getEnd());
+        var command = new CreateTournamentStadiumCommand(DETAILS, List.of(FIRST, SECOND, sharingStart));
+        long stadium = stadiums.create(owner, tournament, command).getStadiumId();
+        stadiums.create(owner, other, command);
+
+        var merged = stadiums.changeWindow(owner, tournament, stadium, FIRST, SECOND);
+        var deleted = stadiums.changeWindow(owner, tournament, stadium, SECOND, null);
+
+        assertThat(merged.getWindows()).usingRecursiveComparison().isEqualTo(List.of(sharingStart, SECOND));
+        assertThat(deleted.getWindows()).usingRecursiveComparison().isEqualTo(List.of(sharingStart));
+        assertThat(schedule.findForScheduling(other).getFirst().getWindows())
+                .usingRecursiveComparison().isEqualTo(List.of(FIRST, sharingStart, SECOND));
+    }
+
     private long organizer(String name) {
         long userId = jdbc.sql("INSERT INTO users (username, password_hash) VALUES (:name, 'unused') RETURNING user_id")
                 .param("name", name).query(Long.class).single();

@@ -105,15 +105,16 @@ public class TournamentConfiguration {
      * @param organizers поиск профиля организатора
      * @param teams чтение и блокировка турнира
      * @param stadiums хранение реквизитов стадионов и окон доступности
+     * @param matches чтение опубликованных матчей
      * @return сценарии управления стадионами и чтения доступности
      */
     @Bean
     public TransactionalTournamentStadiums tournamentStadiums(
             FindOrganizerOutPort organizers, TournamentTeamsOutPort teams,
-            TournamentStadiumsOutPort stadiums
+            TournamentStadiumsOutPort stadiums, TournamentScheduleOutPort matches
     ) {
         return new TransactionalTournamentStadiums(
-                new TournamentStadiumsUseCase(organizers, teams, stadiums));
+                new TournamentStadiumsUseCase(organizers, teams, stadiums, matches));
     }
 
     /**

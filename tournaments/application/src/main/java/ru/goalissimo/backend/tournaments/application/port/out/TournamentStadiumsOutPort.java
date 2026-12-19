@@ -65,4 +65,14 @@ public interface TournamentStadiumsOutPort {
      * @return true после сохранения или false, если площадка принадлежит другому организатору
      */
     boolean updateDetails(long stadiumId, long organizerId, StadiumDetails details);
+
+    /**
+     * Удаляет окно по полному составному ключу.
+     *
+     * @param tournamentId идентификатор турнира
+     * @param stadiumId идентификатор стадиона
+     * @param window исходные границы
+     * @return true, если окно существовало и было удалено
+     */
+    boolean removeWindow(long tournamentId, long stadiumId, StadiumWindow window);
 }
