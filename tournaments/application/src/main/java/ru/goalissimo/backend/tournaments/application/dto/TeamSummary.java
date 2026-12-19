@@ -1,11 +1,19 @@
 package ru.goalissimo.backend.tournaments.application.dto;
 
+import lombok.Data;
+
 /**
  * Краткие сведения о команде для каталога.
- *
- * @param id идентификатор команды
- * @param title название команды
- * @param logoLink ссылка на логотип или null
  */
-public record TeamSummary(long id, String title, String logoLink) {
+@Data
+public final class TeamSummary {
+
+    /** Идентификатор команды. */
+    private final long id;
+
+    /** Название команды. */
+    private final String title;
+
+    /** Ссылка на логотип или null. */
+    private final String logoLink;
 }

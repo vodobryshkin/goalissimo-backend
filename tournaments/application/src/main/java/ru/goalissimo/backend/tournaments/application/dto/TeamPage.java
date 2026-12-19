@@ -1,17 +1,26 @@
 package ru.goalissimo.backend.tournaments.application.dto;
 
 import java.util.List;
+import lombok.Data;
 
 /**
  * Страница каталога команд.
- *
- * @param items команды на выбранной странице или пустой массив
- * @param page номер страницы с нуля
- * @param size запрошенный размер страницы
- * @param totalElements количество команд после поиска по всем страницам
- * @param totalPages количество страниц при запрошенном размере
  */
-public record TeamPage(
-        List<TeamSummary> items, int page, int size, long totalElements, int totalPages
-) {
+@Data
+public final class TeamPage {
+
+    /** Команды на выбранной странице или пустой массив. */
+    private final List<TeamSummary> items;
+
+    /** Номер страницы с нуля. */
+    private final int page;
+
+    /** Запрошенный размер страницы. */
+    private final int size;
+
+    /** Количество команд после поиска по всем страницам. */
+    private final long totalElements;
+
+    /** Количество страниц при запрошенном размере. */
+    private final int totalPages;
 }
