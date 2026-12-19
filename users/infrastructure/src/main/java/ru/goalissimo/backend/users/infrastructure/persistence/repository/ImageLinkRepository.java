@@ -51,7 +51,8 @@ public interface ImageLinkRepository extends Repository<UserEntity, Long> {
      * @param teamId идентификатор команды
      * @return идентификатор тренера или пустой результат при отсутствии связи
      */
-    @Query(value = """
+    @Query(value =
+            """
             SELECT c.coach_id FROM coaches c JOIN teams_coaches tc USING (coach_id)
             WHERE c.user_id = ?1 AND tc.team_id = ?2 FOR SHARE OF c, tc
             """, nativeQuery = true)
