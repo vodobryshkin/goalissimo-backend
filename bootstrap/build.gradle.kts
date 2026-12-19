@@ -32,6 +32,7 @@ dependencies {
     )
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation(project(":tournaments-application"))
+    testImplementation("com.tngtech.archunit:archunit:1.4.2")
     testImplementation("org.springframework:spring-jdbc")
     testImplementation("org.springframework.boot:spring-boot-starter-data-jpa")
     testImplementation("org.springframework.security:spring-security-crypto")
