@@ -2,10 +2,12 @@ package ru.goalissimo.backend.users.infrastructure.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import ru.goalissimo.backend.users.application.port.in.ListPlayersInPort;
 import ru.goalissimo.backend.users.application.port.in.RoleApplicationInPort;
 import ru.goalissimo.backend.users.application.port.in.UserLoginInPort;
 import ru.goalissimo.backend.users.application.port.in.UserRegisterInPort;
 import ru.goalissimo.backend.users.application.port.in.UserSessionInPort;
+import ru.goalissimo.backend.users.application.port.out.FindPlayersOutPort;
 import ru.goalissimo.backend.users.application.port.out.LoadLoginAccountOutPort;
 import ru.goalissimo.backend.users.application.port.out.LoadSessionUserOutPort;
 import ru.goalissimo.backend.users.application.port.out.PasswordHasherOutPort;
@@ -13,6 +15,7 @@ import ru.goalissimo.backend.users.application.port.out.PasswordVerifierOutPort;
 import ru.goalissimo.backend.users.application.port.out.RoleApplicationOutPort;
 import ru.goalissimo.backend.users.application.port.out.UserRegisterOutPort;
 import ru.goalissimo.backend.users.application.port.out.UserSessionOutPort;
+import ru.goalissimo.backend.users.application.usecase.ListPlayersUseCase;
 import ru.goalissimo.backend.users.application.usecase.RoleApplicationUseCase;
 import ru.goalissimo.backend.users.application.usecase.UserLoginUseCase;
 import ru.goalissimo.backend.users.application.usecase.UserRegisterUseCase;
@@ -24,6 +27,17 @@ import ru.goalissimo.backend.users.infrastructure.adapter.out.Argon2idPasswordHa
  */
 @Configuration(proxyBeanMethods = false)
 public class UserConfiguration {
+
+    /**
+     * Создаёт входной порт просмотра каталога игроков.
+     *
+     * @param players источник данных каталога
+     * @return сценарий просмотра каталога
+     */
+    @Bean
+    public ListPlayersInPort listPlayers(FindPlayersOutPort players) {
+        return new ListPlayersUseCase(players);
+    }
 
     /**
      * Создаёт входной порт регистрации.
