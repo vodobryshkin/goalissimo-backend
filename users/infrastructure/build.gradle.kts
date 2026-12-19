@@ -740,26 +740,29 @@ tasks.named("smartDocOpenApi") {
         ))
 
         fun matchItemOperation(
-            path: String, description: String, notFound: String, positiveIdentifiers: Boolean = false
+            path: String,
+            description: String,
+            notFound: String,
+            invalidIdentifiers: String = "matchId должен быть положительным целым числом формата int64"
         ): MutableMap<String, Any> {
             @Suppress("UNCHECKED_CAST")
             val operation = (paths[path] as Map<*, *>)["get"] as MutableMap<String, Any>
             operation["security"] = upcoming.getValue("security")
             @Suppress("UNCHECKED_CAST")
-            val parameters = operation["parameters"] as List<MutableMap<String, Any>>
+            val generatedParameters = operation["parameters"] as List<Map<String, Any>>
             val examples = mapOf("matchId" to 42, "eventId" to 8137)
-            parameters.forEach { parameter ->
-                parameter["required"] = true
-                parameter["schema"] = if (positiveIdentifiers) positiveId else idSchema
-                parameter["example"] = examples.getValue(parameter["name"] as String)
-            }
+            // Smart-doc пропускает параметры, если имя в @PathVariable задано константой.
+            operation["parameters"] = Regex("""\{([^}]+)}""").findAll(path).map { match ->
+                val name = match.groupValues[1]
+                val generated = generatedParameters.find { it["name"] == name }.orEmpty()
+                generated + mapOf(
+                    "name" to name, "in" to "path", "required" to true,
+                    "schema" to positiveId, "example" to examples.getValue(name)
+                )
+            }.toList()
             @Suppress("UNCHECKED_CAST")
             val responses = operation["responses"] as MutableMap<String, Any>
-            responses["400"] = mapOf("description" to if (positiveIdentifiers) {
-                "matchId должен быть положительным целым числом формата int64"
-            } else {
-                "Идентификаторы должны быть целыми числами формата int64"
-            })
+            responses["400"] = mapOf("description" to invalidIdentifiers)
             responses["401"] = upcomingResponses.getValue("401")
             responses["404"] = mapOf("description" to notFound)
             @Suppress("UNCHECKED_CAST")
@@ -771,7 +774,7 @@ tasks.named("smartDocOpenApi") {
 
         val matchDetailsMedia = matchItemOperation(
             "/api/v1/matches/{matchId}", "Карточка матча. Завершённый матч с подтверждённым счётом содержит score.",
-            "Опубликованный матч отсутствует", positiveIdentifiers = true
+            "Опубликованный матч отсутствует"
         )
         matchDetailsMedia.remove("examples")
 
@@ -784,7 +787,8 @@ tasks.named("smartDocOpenApi") {
         val singleMatchEventMedia = matchItemOperation(
             "$matchEventsPath/{eventId}",
             "Событие указанного матча",
-            "Опубликованный матч отсутствует или событие не зарегистрировано в этом матче"
+            "Опубликованный матч или событие отсутствует либо событие принадлежит другому матчу",
+            "matchId и eventId должны быть положительными целыми числами формата int64"
         )
         val matchEventList = matchEventMedia["schema"] as Map<*, *>
         val matchEventItem = matchEventList["items"] as Map<*, *>

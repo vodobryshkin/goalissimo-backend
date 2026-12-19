@@ -97,6 +97,46 @@ class MatchEventsHttpTests {
     }
 
     @Test
+    void rejects_nonpositive_match_ids_when_listing_events() throws Exception {
+        long user = fixtures.user("events-viewer-" + UUID.randomUUID());
+        String auth = bearer(user, UserRole.ROLE_USER);
+
+        int zero = mvc.perform(get(EVENTS_PATH, 0).header(HttpHeaders.AUTHORIZATION, auth))
+                .andReturn().getResponse().getStatus();
+        int negative = mvc.perform(get(EVENTS_PATH, -1).header(HttpHeaders.AUTHORIZATION, auth))
+                .andReturn().getResponse().getStatus();
+
+        assertThat(List.of(zero, negative)).containsExactly(400, 400);
+    }
+
+    @Test
+    void rejects_nonpositive_match_ids_when_reading_an_event() throws Exception {
+        var matches = matches(false);
+        long eventId = event(matches.first(), null);
+        String auth = bearer(matches.owner(), UserRole.ROLE_USER);
+
+        int zero = mvc.perform(get(EVENT_PATH, 0, eventId).header(HttpHeaders.AUTHORIZATION, auth))
+                .andReturn().getResponse().getStatus();
+        int negative = mvc.perform(get(EVENT_PATH, -1, eventId).header(HttpHeaders.AUTHORIZATION, auth))
+                .andReturn().getResponse().getStatus();
+
+        assertThat(List.of(zero, negative)).containsExactly(400, 400);
+    }
+
+    @Test
+    void rejects_nonpositive_event_ids_when_reading_an_event() throws Exception {
+        var matches = matches(false);
+        String auth = bearer(matches.owner(), UserRole.ROLE_USER);
+
+        int zero = mvc.perform(get(EVENT_PATH, matches.first(), 0).header(HttpHeaders.AUTHORIZATION, auth))
+                .andReturn().getResponse().getStatus();
+        int negative = mvc.perform(get(EVENT_PATH, matches.first(), -1).header(HttpHeaders.AUTHORIZATION, auth))
+                .andReturn().getResponse().getStatus();
+
+        assertThat(List.of(zero, negative)).containsExactly(400, 400);
+    }
+
+    @Test
     void distinguishes_empty_matches_from_missing_matches_and_events() throws Exception {
         var matches = matches(false);
         long goal = event(matches.first(), null);
@@ -105,6 +145,8 @@ class MatchEventsHttpTests {
         var empty = mvc.perform(get(EVENTS_PATH, matches.second()).header(HttpHeaders.AUTHORIZATION, auth))
                 .andExpect(status().isOk()).andExpect(content().json("[]")).andReturn().getResponse();
         mvc.perform(get(EVENTS_PATH, UNKNOWN_ID).header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(EVENT_PATH, UNKNOWN_ID, goal).header(HttpHeaders.AUTHORIZATION, auth))
                 .andExpect(status().isNotFound());
         mvc.perform(get(EVENT_PATH, matches.second(), goal).header(HttpHeaders.AUTHORIZATION, auth))
                 .andExpect(status().isNotFound());
