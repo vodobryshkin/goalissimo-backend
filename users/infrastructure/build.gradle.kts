@@ -693,17 +693,21 @@ tasks.named("smartDocOpenApi") {
 
         @Suppress("UNCHECKED_CAST")
         val upcoming = (paths["/api/v1/matches/upcoming"] as Map<*, *>)["get"] as MutableMap<String, Any>
-        upcoming["security"] = listOf(mapOf("bearerAuth" to emptyList<String>()))
-        val upcomingParameters = mapOf(
+        @Suppress("UNCHECKED_CAST")
+        val teamList = (paths[teamCatalog] as Map<*, *>)["get"] as MutableMap<String, Any>
+        val pageParameters = mapOf(
             "query" to mapOf("type" to "string"),
             "page" to mapOf("type" to "integer", "format" to "int32", "minimum" to 0, "default" to 0),
             "size" to mapOf("type" to "integer", "format" to "int32", "minimum" to 1, "maximum" to 100, "default" to 20)
         )
-        (upcoming["parameters"] as List<*>).forEach { parameter ->
-            @Suppress("UNCHECKED_CAST")
-            val queryParameter = parameter as MutableMap<String, Any>
-            queryParameter["required"] = false
-            queryParameter["schema"] = upcomingParameters.getValue(queryParameter["name"] as String)
+        listOf(upcoming, teamList).forEach { operation ->
+            operation["security"] = listOf(mapOf("bearerAuth" to emptyList<String>()))
+            (operation["parameters"] as List<*>).forEach { parameter ->
+                @Suppress("UNCHECKED_CAST")
+                val queryParameter = parameter as MutableMap<String, Any>
+                queryParameter["required"] = false
+                queryParameter["schema"] = pageParameters.getValue(queryParameter["name"] as String)
+            }
         }
         @Suppress("UNCHECKED_CAST")
         val upcomingResponses = upcoming["responses"] as MutableMap<String, Any>
@@ -718,13 +722,31 @@ tasks.named("smartDocOpenApi") {
         val upcomingMedia = media(upcomingSuccess)
         upcomingMedia.remove("examples")
         val upcomingPage = upcomingMedia["schema"] as Map<*, *>
-        val upcomingPageFields = model(upcomingPage)
-        definition(upcomingPage)["required"] = listOf("items", "page", "size", "totalElements", "totalPages")
         val nonNegativeInteger = mapOf("type" to "integer", "format" to "int32", "minimum" to 0)
-        upcomingPageFields["page"] = nonNegativeInteger
-        upcomingPageFields["size"] = mapOf("type" to "integer", "format" to "int32", "minimum" to 1, "maximum" to 100)
-        upcomingPageFields["totalElements"] = mapOf("type" to "integer", "format" to "int64", "minimum" to 0)
-        upcomingPageFields["totalPages"] = nonNegativeInteger
+        fun describePage(schema: Map<*, *>) = model(schema).apply {
+            definition(schema)["required"] = listOf("items", "page", "size", "totalElements", "totalPages")
+            this["page"] = nonNegativeInteger
+            this["size"] = mapOf("type" to "integer", "format" to "int32", "minimum" to 1, "maximum" to 100)
+            this["totalElements"] = mapOf("type" to "integer", "format" to "int64", "minimum" to 0)
+            this["totalPages"] = nonNegativeInteger
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        val teamListResponses = teamList["responses"] as MutableMap<String, Any>
+        listOf("400", "401").forEach { teamListResponses[it] = upcomingResponses.getValue(it) }
+        @Suppress("UNCHECKED_CAST")
+        val teamListSuccess = teamListResponses.getValue("200") as MutableMap<String, Any>
+        teamListSuccess["description"] = "Страница каталога команд. Для пустой страницы items содержит []."
+        useJsonContent(teamListSuccess)
+        val teamListMedia = media(teamListSuccess)
+        teamListMedia.remove("examples")
+        val teamPage = describePage(teamListMedia["schema"] as Map<*, *>)
+        val teamItems = (teamPage["items"] as Map<*, *>)["items"] as Map<*, *>
+        definition(teamItems)["required"] = listOf("id", "title", "logoLink")
+        model(teamItems)["id"] = positiveId
+        model(teamItems)["logoLink"] = mapOf("type" to listOf("string", "null"))
+
+        val upcomingPageFields = describePage(upcomingPage)
         val upcomingItems = (upcomingPageFields["items"] as Map<*, *>)["items"] as Map<*, *>
         val upcomingFields = model(upcomingItems)
         definition(upcomingItems)["required"] = listOf(

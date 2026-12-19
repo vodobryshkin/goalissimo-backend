@@ -2,6 +2,8 @@ package ru.goalissimo.backend.tournaments.infrastructure.persistence.repository;
 
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -19,6 +21,9 @@ public interface TeamRepository extends JpaRepository<TeamEntity, Long> {
      * Имя параметра идентификатора команды.
      */
     String TEAM_PARAM = "team";
+
+    /** Возвращает страницу команд с указанной частью названия без учёта регистра. */
+    Page<TeamEntity> findByTitleContainingIgnoreCase(String title, Pageable pageable);
 
     /**
      * Возвращает ID тренера, если у пользователя есть профиль тренера.

@@ -3,13 +3,16 @@ package ru.goalissimo.backend.tournaments.infrastructure.config;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import ru.goalissimo.backend.tournaments.application.port.in.ConfirmTournamentRosterInPort;
+import ru.goalissimo.backend.tournaments.application.port.in.ListTeamsInPort;
 import ru.goalissimo.backend.tournaments.application.port.in.TeamRosterInPort;
 import ru.goalissimo.backend.tournaments.application.port.in.TeamSetupInPort;
 import ru.goalissimo.backend.tournaments.application.port.out.FindOrganizerOutPort;
+import ru.goalissimo.backend.tournaments.application.port.out.FindTeamsOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TeamRosterOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TeamSetupOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TournamentRosterOutPort;
 import ru.goalissimo.backend.tournaments.application.usecase.ConfirmTournamentRosterUseCase;
+import ru.goalissimo.backend.tournaments.application.usecase.ListTeamsUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.TeamRosterUseCase;
 import ru.goalissimo.backend.tournaments.application.usecase.TeamSetupUseCase;
 
@@ -18,6 +21,17 @@ import ru.goalissimo.backend.tournaments.application.usecase.TeamSetupUseCase;
  */
 @Configuration(proxyBeanMethods = false)
 public class TeamConfiguration {
+
+    /**
+     * Создаёт входной порт просмотра каталога.
+     *
+     * @param teams чтение каталога команд
+     * @return сценарий просмотра команд
+     */
+    @Bean
+    public ListTeamsInPort listTeams(FindTeamsOutPort teams) {
+        return new ListTeamsUseCase(teams);
+    }
 
     /**
      * Создаёт входной порт подготовки команд организатором.
