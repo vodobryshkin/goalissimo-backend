@@ -114,6 +114,22 @@ public interface MatchRepository extends JpaRepository<MatchEntity, Long> {
     Optional<Long> lockMatchOwner(long matchId);
 
     /**
+     * Проверяет роль судьи, блокируя профиль и найденную роль до фиксации назначения.
+     *
+     * @param refereeId идентификатор профиля судьи
+     * @return наличие роли судьи или пустой результат для неизвестного профиля
+     */
+    @Query(value =
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM authorities a
+                WHERE a.user_id = r.user_id AND a.authority_title = 'ROLE_REFEREE'
+                FOR SHARE
+            ) FROM referees r WHERE r.referee_id = ?1 FOR SHARE
+            """, nativeQuery = true)
+    Optional<Boolean> findRefereeRole(int refereeId);
+
+    /**
      * Заменяет судью, пропуская запись при повторном назначении того же профиля.
      *
      * @param matchId идентификатор заблокированного матча
