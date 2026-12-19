@@ -44,6 +44,17 @@ public final class MatchPlacement {
     }
 
     /**
+     * Проверяет, лишает ли изменение доступности матч последнего подходящего окна.
+     *
+     * @param original изменяемое окно стадиона
+     * @param remaining все окна этого стадиона после операции
+     * @return true, если исходное окно вмещало матч, а теперь ни одно окно его не вмещает
+     */
+    public boolean losesCoverage(StadiumWindow original, List<StadiumWindow> remaining) {
+        return fits(original) && remaining.stream().noneMatch(this::fits);
+    }
+
+    /**
      * Проверяет окно стадиона и пересечения с другими матчами.
      *
      * @param windows окна этой площадки в турнире
@@ -51,8 +62,7 @@ public final class MatchPlacement {
      * @throws ScheduleRulesException если окно не вмещает матч или ресурс занят
      */
     public void checkAvailability(List<StadiumWindow> windows, List<MatchPlacement> bookings) {
-        if (windows.stream().noneMatch(window ->
-                !start.isBefore(window.getStart()) && !end.isAfter(window.getEnd()))) {
+        if (windows.stream().noneMatch(this::fits)) {
             throw new ScheduleRulesException(Reason.SCHEDULE_OUTSIDE_STADIUM_WINDOW);
         }
         for (MatchPlacement booking : bookings) {
@@ -60,6 +70,10 @@ public final class MatchPlacement {
                 checkBooking(booking);
             }
         }
+    }
+
+    private boolean fits(StadiumWindow window) {
+        return !start.isBefore(window.getStart()) && !end.isAfter(window.getEnd());
     }
 
     private void checkBooking(MatchPlacement booking) {

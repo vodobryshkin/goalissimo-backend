@@ -1,5 +1,6 @@
 package ru.goalissimo.backend.users.application.port.out;
 
+import java.util.Set;
 import ru.goalissimo.backend.users.application.exception.RegistrationTeamNotFound;
 import ru.goalissimo.backend.users.application.exception.UserEmailAlreadyExists;
 import ru.goalissimo.backend.users.application.exception.UserNameAlreadyExist;
@@ -71,14 +72,15 @@ public interface UserRegisterOutPort {
     UserModel saveReferee(UserModel user, UserRole role, RefereeProfile profile);
 
     /**
-     * Сохраняет учётную запись, базовую роль и профиль организатора.
+     * Сохраняет учётную запись, назначенные роли и профиль организатора одной операцией.
+     * При ошибке все изменения откатываются.
      *
      * @param user новая учётная запись
-     * @param role базовая роль
+     * @param roles назначенные сервером роли
      * @param profile профиль организатора
      * @return сохранённая учётная запись с идентификатором
      * @throws UserEmailAlreadyExists если адрес уже занят
      * @throws UserNameAlreadyExist если логин уже занят
      */
-    UserModel saveOrganizer(UserModel user, UserRole role, OrganizerProfile profile);
+    UserModel saveOrganizer(UserModel user, Set<UserRole> roles, OrganizerProfile profile);
 }

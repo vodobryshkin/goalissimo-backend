@@ -137,9 +137,9 @@ tasks.named("smartDocOpenApi") {
                 "detail" to mapOf("type" to "string")
             )
         )
-        fun problemResponse(description: String) = mapOf(
+        fun problemResponse(description: String, schema: Map<*, *> = problemSchema) = mapOf(
             "description" to description,
-            "content" to mapOf("application/problem+json" to mapOf("schema" to problemSchema))
+            "content" to mapOf("application/problem+json" to mapOf("schema" to schema))
         )
         mapOf(
             "400" to "Некорректный запрос",
@@ -431,7 +431,8 @@ tasks.named("smartDocOpenApi") {
 
         fun teamOperation(
             path: String, method: String, successCode: String, description: String,
-            forbidden: String, vararg errors: Pair<String, String>, hasBody: Boolean = method == "post"
+            forbidden: String, vararg errors: Pair<String, String>, hasBody: Boolean = method == "post",
+            dateTimeExamples: Map<String, String> = emptyMap()
         ): Map<*, *>? {
             @Suppress("UNCHECKED_CAST")
             val operation = (paths[path] as Map<*, *>)[method] as MutableMap<String, Any>
@@ -440,9 +441,12 @@ tasks.named("smartDocOpenApi") {
                 operation.remove("requestBody")
             }
             val pathParameters = Regex("""\{([^}]+)}""").findAll(path).map { match ->
+                val name = match.groupValues[1]
+                val timestamp = dateTimeExamples[name]
                 mapOf(
-                    "name" to match.groupValues[1], "in" to "path", "required" to true,
-                    "schema" to positiveId, "example" to 1
+                    "name" to name, "in" to "path", "required" to true,
+                    "schema" to if (timestamp != null) mapOf("type" to "string", "format" to "date-time") else positiveId,
+                    "example" to (timestamp ?: 1)
                 )
             }.toList()
             operation["parameters"] = pathParameters
@@ -616,6 +620,27 @@ tasks.named("smartDocOpenApi") {
         }
 
         val windowRequest = requiredRequestSchema(windowsPath, "post")
+        val savedWindow = "$windowsPath/{originalStart}/{originalEnd}"
+        val matchConflict = mapOf(
+            "type" to "object", "required" to listOf("status", "detail", "matchId"),
+            "properties" to mapOf(
+                "status" to mapOf("type" to "integer", "const" to 409),
+                "detail" to mapOf("type" to "string", "const" to "PUBLISHED_MATCH_OUTSIDE_WINDOW"),
+                "matchId" to positiveId
+            )
+        )
+        for (method in listOf("put", "delete")) {
+            teamOperation(savedWindow, method, "200", "Стадион с актуальными окнами",
+                "Требуется организатор — владелец турнира", "404" to "Турнир или исходное окно отсутствует",
+                hasBody = method == "put", dateTimeExamples = mapOf(
+                    "originalStart" to "2030-05-01T09:00:00Z", "originalEnd" to "2030-05-01T10:00:00Z"
+                ))
+            val operation = (paths[savedWindow] as Map<*, *>)[method] as Map<*, *>
+            @Suppress("UNCHECKED_CAST")
+            val responses = operation["responses"] as MutableMap<String, Any>
+            responses["409"] = problemResponse("Опубликованный матч потерял бы покрытие", matchConflict)
+        }
+        requiredRequestSchema(savedWindow, "put")
         val windowResponse = (model(stadiumResponse)["windows"] as Map<*, *>)["items"] as Map<*, *>
         listOf(windowRequest, windowResponse).forEach { schema ->
             model(schema)["start"] = mapOf(
@@ -668,17 +693,23 @@ tasks.named("smartDocOpenApi") {
 
         @Suppress("UNCHECKED_CAST")
         val upcoming = (paths["/api/v1/matches/upcoming"] as Map<*, *>)["get"] as MutableMap<String, Any>
-        upcoming["security"] = listOf(mapOf("bearerAuth" to emptyList<String>()))
-        val upcomingParameters = mapOf(
+        @Suppress("UNCHECKED_CAST")
+        val teamList = (paths[teamCatalog] as Map<*, *>)["get"] as MutableMap<String, Any>
+        @Suppress("UNCHECKED_CAST")
+        val playerList = (paths["/api/v1/players"] as Map<*, *>)["get"] as MutableMap<String, Any>
+        val pageParameters = mapOf(
             "query" to mapOf("type" to "string"),
             "page" to mapOf("type" to "integer", "format" to "int32", "minimum" to 0, "default" to 0),
             "size" to mapOf("type" to "integer", "format" to "int32", "minimum" to 1, "maximum" to 100, "default" to 20)
         )
-        (upcoming["parameters"] as List<*>).forEach { parameter ->
-            @Suppress("UNCHECKED_CAST")
-            val queryParameter = parameter as MutableMap<String, Any>
-            queryParameter["required"] = false
-            queryParameter["schema"] = upcomingParameters.getValue(queryParameter["name"] as String)
+        listOf(upcoming, teamList, playerList).forEach { operation ->
+            operation["security"] = listOf(mapOf("bearerAuth" to emptyList<String>()))
+            (operation["parameters"] as List<*>).forEach { parameter ->
+                @Suppress("UNCHECKED_CAST")
+                val queryParameter = parameter as MutableMap<String, Any>
+                queryParameter["required"] = false
+                queryParameter["schema"] = pageParameters.getValue(queryParameter["name"] as String)
+            }
         }
         @Suppress("UNCHECKED_CAST")
         val upcomingResponses = upcoming["responses"] as MutableMap<String, Any>
@@ -693,17 +724,83 @@ tasks.named("smartDocOpenApi") {
         val upcomingMedia = media(upcomingSuccess)
         upcomingMedia.remove("examples")
         val upcomingPage = upcomingMedia["schema"] as Map<*, *>
-        val upcomingPageFields = model(upcomingPage)
-        definition(upcomingPage)["required"] = listOf("items", "page", "size", "totalElements", "totalPages")
         val nonNegativeInteger = mapOf("type" to "integer", "format" to "int32", "minimum" to 0)
-        upcomingPageFields["page"] = nonNegativeInteger
-        upcomingPageFields["size"] = mapOf("type" to "integer", "format" to "int32", "minimum" to 1, "maximum" to 100)
-        upcomingPageFields["totalElements"] = mapOf("type" to "integer", "format" to "int64", "minimum" to 0)
-        upcomingPageFields["totalPages"] = nonNegativeInteger
+        fun describePage(schema: Map<*, *>) = model(schema).apply {
+            definition(schema)["required"] = listOf("items", "page", "size", "totalElements", "totalPages")
+            this["page"] = nonNegativeInteger
+            this["size"] = mapOf("type" to "integer", "format" to "int32", "minimum" to 1, "maximum" to 100)
+            this["totalElements"] = mapOf("type" to "integer", "format" to "int64", "minimum" to 0)
+            this["totalPages"] = nonNegativeInteger
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        val teamListResponses = teamList["responses"] as MutableMap<String, Any>
+        listOf("400", "401").forEach { teamListResponses[it] = upcomingResponses.getValue(it) }
+        @Suppress("UNCHECKED_CAST")
+        val teamListSuccess = teamListResponses.getValue("200") as MutableMap<String, Any>
+        teamListSuccess["description"] = "Страница каталога команд. Для пустой страницы items содержит []."
+        useJsonContent(teamListSuccess)
+        val teamListMedia = media(teamListSuccess)
+        teamListMedia.remove("examples")
+        val teamPage = describePage(teamListMedia["schema"] as Map<*, *>)
+        val teamItems = (teamPage["items"] as Map<*, *>)["items"] as Map<*, *>
+        definition(teamItems)["required"] = listOf("id", "title", "logoLink")
+        model(teamItems)["id"] = positiveId
+        model(teamItems)["logoLink"] = mapOf("type" to listOf("string", "null"))
+
+        @Suppress("UNCHECKED_CAST")
+        val playerListResponses = playerList["responses"] as MutableMap<String, Any>
+        listOf("400", "401").forEach { playerListResponses[it] = upcomingResponses.getValue(it) }
+        @Suppress("UNCHECKED_CAST")
+        val playerListSuccess = playerListResponses.getValue("200") as MutableMap<String, Any>
+        playerListSuccess["description"] = "Страница каталога игроков. Для пустой страницы items содержит []."
+        useJsonContent(playerListSuccess)
+        val playerListMedia = media(playerListSuccess)
+        playerListMedia.remove("examples")
+        val playerPage = describePage(playerListMedia["schema"] as Map<*, *>)
+        val playerItems = (playerPage["items"] as Map<*, *>)["items"] as Map<*, *>
+        definition(playerItems)["required"] = listOf("playerId", "displayName", "avatarLink")
+        model(playerItems)["playerId"] = positiveId + mapOf("description" to "Идентификатор профиля игрока")
+        model(playerItems)["avatarLink"] = mapOf("type" to listOf("string", "null"))
+
+        val playerStatisticsPath = paths["/api/v1/statistics/players/{playerId}"] as Map<*, *>
+        @Suppress("UNCHECKED_CAST")
+        val playerStatistics = playerStatisticsPath["get"] as MutableMap<String, Any>
+        val playerProfileId = positiveId + mapOf("description" to "Идентификатор профиля игрока")
+        playerStatistics["security"] = playerList.getValue("security")
+        playerStatistics["parameters"] = listOf(mapOf(
+            "name" to "playerId", "in" to "path", "required" to true,
+            "schema" to playerProfileId, "example" to 42
+        ))
+        @Suppress("UNCHECKED_CAST")
+        val playerStatisticsResponses = playerStatistics.getValue("responses") as MutableMap<String, Any>
+        playerStatisticsResponses["400"] = mapOf("description" to "Некорректный playerId")
+        playerStatisticsResponses["401"] = playerListResponses.getValue("401")
+        playerStatisticsResponses["404"] = mapOf("description" to "Профиль игрока отсутствует")
+        @Suppress("UNCHECKED_CAST")
+        val playerStatisticsSuccess = playerStatisticsResponses.getValue("200") as MutableMap<String, Any>
+        playerStatisticsSuccess["description"] = "Количество голов в завершённых матчах с подтверждённым счётом"
+        useJsonContent(playerStatisticsSuccess)
+        val playerStatisticsMedia = media(playerStatisticsSuccess)
+        playerStatisticsMedia.remove("examples")
+        val playerStatisticsSchema = playerStatisticsMedia.getValue("schema") as Map<*, *>
+        definition(playerStatisticsSchema)["required"] = listOf("playerId", "goals")
+        val playerStatisticsFields = model(playerStatisticsSchema)
+        playerStatisticsFields["playerId"] = playerProfileId
+        playerStatisticsFields["goals"] = mapOf("type" to "integer", "format" to "int64", "minimum" to 0)
+        playerStatisticsMedia["example"] = mapOf("playerId" to 42, "goals" to 3)
+
+        val upcomingPageFields = describePage(upcomingPage)
         val upcomingItems = (upcomingPageFields["items"] as Map<*, *>)["items"] as Map<*, *>
         val upcomingFields = model(upcomingItems)
         definition(upcomingItems)["required"] = listOf(
-            "id", "tournament", "firstTeam", "secondTeam", "stadium", "start", "end"
+            "id", "tournament", "firstTeam", "secondTeam", "stadium", "refereeId", "start", "end"
+        )
+        val refereeProfileId = positiveId + mapOf(
+            "format" to "int32", "description" to "Идентификатор профиля судьи (referees.referee_id)"
+        )
+        upcomingFields["refereeId"] = refereeProfileId + mapOf(
+            "type" to listOf("integer", "null"), "description" to "ID профиля судьи или null до назначения"
         )
         upcomingFields["id"] = positiveId
         listOf("tournament", "firstTeam", "secondTeam", "stadium").forEach { field ->
@@ -739,27 +836,30 @@ tasks.named("smartDocOpenApi") {
             )))
         ))
 
-        fun matchItemOperation(
-            path: String, description: String, notFound: String, positiveIdentifiers: Boolean = false
+        fun itemOperation(
+            path: String,
+            description: String,
+            notFound: String,
+            invalidIdentifiers: String = "matchId должен быть положительным целым числом формата int64"
         ): MutableMap<String, Any> {
             @Suppress("UNCHECKED_CAST")
             val operation = (paths[path] as Map<*, *>)["get"] as MutableMap<String, Any>
             operation["security"] = upcoming.getValue("security")
             @Suppress("UNCHECKED_CAST")
-            val parameters = operation["parameters"] as List<MutableMap<String, Any>>
-            val examples = mapOf("matchId" to 42, "eventId" to 8137)
-            parameters.forEach { parameter ->
-                parameter["required"] = true
-                parameter["schema"] = if (positiveIdentifiers) positiveId else idSchema
-                parameter["example"] = examples.getValue(parameter["name"] as String)
-            }
+            val generatedParameters = operation["parameters"] as List<Map<String, Any>>
+            val examples = mapOf("matchId" to 42, "eventId" to 8137, "teamId" to 7)
+            // Smart-doc пропускает параметры, если имя в @PathVariable задано константой.
+            operation["parameters"] = Regex("""\{([^}]+)}""").findAll(path).map { match ->
+                val name = match.groupValues[1]
+                val generated = generatedParameters.find { it["name"] == name }.orEmpty()
+                generated + mapOf(
+                    "name" to name, "in" to "path", "required" to true,
+                    "schema" to positiveId, "example" to examples.getValue(name)
+                )
+            }.toList()
             @Suppress("UNCHECKED_CAST")
             val responses = operation["responses"] as MutableMap<String, Any>
-            responses["400"] = mapOf("description" to if (positiveIdentifiers) {
-                "matchId должен быть положительным целым числом формата int64"
-            } else {
-                "Идентификаторы должны быть целыми числами формата int64"
-            })
+            responses["400"] = mapOf("description" to invalidIdentifiers)
             responses["401"] = upcomingResponses.getValue("401")
             responses["404"] = mapOf("description" to notFound)
             @Suppress("UNCHECKED_CAST")
@@ -769,22 +869,46 @@ tasks.named("smartDocOpenApi") {
             return media(success)
         }
 
-        val matchDetailsMedia = matchItemOperation(
+        val teamStatisticsMedia = itemOperation(
+            "/api/v1/statistics/teams/{teamId}", "Статистика по завершённым матчам с подтверждённым исходом",
+            "Команда отсутствует", "teamId должен быть положительным целым числом формата int64"
+        )
+        teamStatisticsMedia.remove("examples")
+        val teamStatistics = teamStatisticsMedia.getValue("schema") as Map<*, *>
+        definition(teamStatistics)["required"] = listOf("teamId", "played", "wins", "winPercent")
+        val teamStatisticsFields = model(teamStatistics)
+        teamStatisticsFields["teamId"] = positiveId
+        val nonNegativeLong = mapOf("type" to "integer", "format" to "int64", "minimum" to 0)
+        listOf("played", "wins").forEach { teamStatisticsFields[it] = nonNegativeLong }
+        teamStatisticsFields["winPercent"] = mapOf(
+            "type" to listOf("number", "null"), "minimum" to 0, "maximum" to 100,
+            "description" to "Процент побед, округлённый до двух знаков, или null, если сыгранных матчей нет"
+        )
+        teamStatisticsMedia["examples"] = mapOf(
+            "played" to mapOf("summary" to "Команда сыграла три матча", "value" to
+                mapOf("teamId" to 7, "played" to 3, "wins" to 2, "winPercent" to 66.67)),
+            "empty" to mapOf("summary" to "Сыгранных матчей нет", "value" to
+                mapOf("teamId" to 7, "played" to 0, "wins" to 0, "winPercent" to null))
+        )
+
+        val matchDetailsMedia = itemOperation(
             "/api/v1/matches/{matchId}", "Карточка матча. Завершённый матч с подтверждённым счётом содержит score.",
-            "Опубликованный матч отсутствует", positiveIdentifiers = true
+            "Опубликованный матч отсутствует"
         )
         matchDetailsMedia.remove("examples")
+        matchDetailsMedia["schema"] = upcomingItems
 
         val matchEventsPath = "/api/v1/matches/{matchId}/events"
-        val matchEventMedia = matchItemOperation(
+        val matchEventMedia = itemOperation(
             matchEventsPath,
             "События в порядке идентификаторов. Для матча без событий возвращается [].",
             "Опубликованный матч с таким идентификатором отсутствует"
         )
-        val singleMatchEventMedia = matchItemOperation(
+        val singleMatchEventMedia = itemOperation(
             "$matchEventsPath/{eventId}",
             "Событие указанного матча",
-            "Опубликованный матч отсутствует или событие не зарегистрировано в этом матче"
+            "Опубликованный матч или событие отсутствует либо событие принадлежит другому матчу",
+            "matchId и eventId должны быть положительными целыми числами формата int64"
         )
         val matchEventList = matchEventMedia["schema"] as Map<*, *>
         val matchEventItem = matchEventList["items"] as Map<*, *>
@@ -806,31 +930,62 @@ tasks.named("smartDocOpenApi") {
 
         val eventPath = "$matchEventsPath/{eventId}"
         val editorRequired = "Требуется владелец турнира или назначенный судья с соответствующей ролью"
+        val invalidEvent = "400" to ("Некорректный путь или тело запроса, GOAL_PLAYER_REQUIRED без автора гола, " +
+            "PLAYER_NOT_IN_MATCH_ROSTER для игрока вне состава матча")
         val eventNotFound = "404" to "Матч или его событие отсутствует"
         val eventNotStarted = "409" to "MATCH_NOT_STARTED. Матч ещё не начался"
-        teamOperation(matchEventsPath, "post", "201", "Событие создано", editorRequired, eventNotFound, eventNotStarted)
         teamOperation(
-            eventPath, "patch", "200", "Событие изменено", editorRequired, eventNotFound, eventNotStarted, hasBody = true
+            matchEventsPath, "post", "201", "Событие создано", editorRequired, invalidEvent, eventNotFound, eventNotStarted
+        )
+        teamOperation(
+            eventPath, "patch", "200", "Событие изменено", editorRequired,
+            invalidEvent, eventNotFound, eventNotStarted, hasBody = true
         )
         teamOperation(eventPath, "delete", "204", "Событие удалено", editorRequired, eventNotFound, eventNotStarted)
+        val goalType = mapOf("required" to listOf("type"), "properties" to mapOf("type" to mapOf("const" to "GOAL")))
         listOf(matchEventsPath to "post", eventPath to "patch").forEach { (path, method) ->
             requiredRequestSchema(path, method)
             val operation = (paths[path] as Map<*, *>)[method] as Map<*, *>
             val body = operation["requestBody"] as Map<*, *>
-            media(body)["schema"] = mapOf("type" to "object", "properties" to matchEventFields.filterKeys { it != "id" }) +
-                if (method == "post") mapOf("required" to listOf("type", "description")) else mapOf("minProperties" to 1)
+            val required = if (method == "post") {
+                mapOf("required" to listOf("type", "description"))
+            } else {
+                mapOf("minProperties" to 1)
+            }
+            val goalPlayerRequired = if (method == "post") mapOf("required" to listOf("playerId")) else emptyMap()
+            media(body)["schema"] = mapOf(
+                "type" to "object",
+                "properties" to matchEventFields.filterKeys { it != "id" },
+                "if" to goalType,
+                "then" to (mapOf("properties" to mapOf("playerId" to positiveId)) + goalPlayerRequired)
+            ) + required
         }
+
+        val matchRefereePath = "/api/v1/matches/{matchId}/referee"
+        teamOperation(
+            matchRefereePath, "put", "204", "Судья назначен", "Требуется владелец турнира с ROLE_ORGANIZER",
+            "404" to "MATCH_NOT_FOUND или REFEREE_NOT_FOUND — отсутствует матч или профиль судьи",
+            "409" to "REFEREE_ROLE_REQUIRED — у владельца профиля нет ROLE_REFEREE", hasBody = true
+        )
+        val refereeRequest = requiredRequestSchema(matchRefereePath, "put")
+        definition(refereeRequest)["required"] = listOf("refereeId")
+        model(refereeRequest)["refereeId"] = refereeProfileId
 
         val matchResultPath = "/api/v1/matches/{matchId}/result"
         teamOperation(
-            matchResultPath, "put", "204", "Итоговый счёт подтверждён", editorRequired,
+            matchResultPath, "put", "204", "Итоговый счёт и исход подтверждены", editorRequired,
+            "400" to ("Некорректный счёт или неизвестный либо пропущенный result. " +
+                "MATCH_SCORE_OUTCOME_MISMATCH, если исход не соответствует счёту"),
             "404" to "Опубликованный матч отсутствует",
             "409" to ("MATCH_NOT_ENDED до окончания матча, MATCH_RESULT_SCORE_MISMATCH при расхождении " +
                 "с голами или MATCH_GOAL_TEAM_UNRESOLVED, если команда гола не определена"),
             hasBody = true
         )
         val resultRequest = requiredRequestSchema(matchResultPath, "put")
-        definition(resultRequest)["required"] = scoreFields
+        definition(resultRequest).putAll(mapOf(
+            "required" to scoreFields + "result",
+            "example" to mapOf("firstTeamScore" to 0, "secondTeamScore" to 0, "result" to "DRAW_REGULATION")
+        ))
         scoreFields.forEach { model(resultRequest)[it] = nonNegativeInteger }
 
         val draftsPath = "$schedulePath/drafts"

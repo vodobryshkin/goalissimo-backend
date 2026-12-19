@@ -18,6 +18,7 @@ dependencies {
     implementation(project(":users-infrastructure"))
     implementation(project(":tournaments-infrastructure"))
     implementation(project(":matches-infrastructure"))
+    implementation(project(":statistics-infrastructure"))
 
     implementation(
         "org.springframework.boot:spring-boot-starter"
@@ -34,6 +35,9 @@ dependencies {
     )
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation(project(":tournaments-application"))
+    testImplementation(project(":matches-application"))
+    testImplementation("com.tngtech.archunit:archunit:1.4.2")
+    testImplementation("org.springframework.boot:spring-boot-starter-data-jpa")
     testImplementation("org.springframework.security:spring-security-crypto")
     testImplementation(
         "org.springframework.boot:spring-boot-testcontainers"

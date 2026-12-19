@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.repository.query.EscapeCharacter;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import ru.goalissimo.backend.matches.application.dto.MatchDetails;
@@ -57,7 +58,7 @@ public class JpaMatchReadAdapter implements FindUpcomingMatchesOutPort, ReadMatc
     }
 
     private static String titlePattern(String query) {
-        return query.isEmpty() ? "" : "%" + query + "%";
+        return query.isEmpty() ? "" : "%" + EscapeCharacter.DEFAULT.escape(query) + "%";
     }
 
     private static MatchPage matchPage(Page<MatchEntity> entities, boolean includeScore) {

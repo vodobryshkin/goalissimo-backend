@@ -36,14 +36,16 @@ public class MatchResultController {
     }
 
     /**
-     * Фиксирует или исправляет итоговый счёт после окончания матча.
+     * Фиксирует или исправляет итоговый результат после окончания матча.
      *
-     * @apiNote Доступно владельцу турнира или назначенному судье. Оба значения счёта обязательны
-     *     и должны совпасть с голами в протоколе. Автогол засчитывается команде соперника.
-     *     При успехе возвращается 204. При расхождении счёта или отсутствии однозначной команды
-     *     у гола возвращается 409.
+     * @apiNote Доступно владельцу турнира или назначенному судье. Обязательны оба значения
+     *     игрового счёта и исход result. Счёт должен совпасть с голами в протоколе.
+     *     Автогол засчитывается команде соперника. Для победы в основное или дополнительное
+     *     время у победителя должно быть больше голов, для ничьей или победы по пенальти
+     *     счёт должен быть равным. При успехе возвращается 204. Несоответствие исхода счёту
+     *     даёт 400, расхождение счёта с голами или гол без однозначной команды — 409.
      * @param matchId идентификатор опубликованного матча
-     * @param request итоговый счёт первой и второй команд
+     * @param request итоговый счёт первой и второй команд и исход матча
      * @param jwt проверенный токен пользователя
      * @ignoreParams jwt
      */
@@ -56,7 +58,7 @@ public class MatchResultController {
     ) {
         results.confirm(
                 matchId, JwtMatchEditor.from(jwt),
-                request.firstTeamScore(), request.secondTeamScore());
+                request.firstTeamScore(), request.secondTeamScore(), request.result());
     }
 
     /** Преобразует ошибки подтверждения результата в HTTP-ответы. */
@@ -65,7 +67,7 @@ public class MatchResultController {
         var status = switch (exception.getReason()) {
             case MATCH_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case MATCH_RESULT_FORBIDDEN -> HttpStatus.FORBIDDEN;
-            case INVALID_MATCH_SCORE -> HttpStatus.BAD_REQUEST;
+            case INVALID_MATCH_SCORE, MATCH_SCORE_OUTCOME_MISMATCH -> HttpStatus.BAD_REQUEST;
             case MATCH_NOT_ENDED, MATCH_GOAL_TEAM_UNRESOLVED, MATCH_RESULT_SCORE_MISMATCH ->
                     HttpStatus.CONFLICT;
         };

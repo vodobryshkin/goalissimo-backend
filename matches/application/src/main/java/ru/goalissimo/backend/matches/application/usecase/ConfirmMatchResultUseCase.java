@@ -6,8 +6,9 @@ import ru.goalissimo.backend.matches.application.exception.MatchResultException;
 import ru.goalissimo.backend.matches.application.exception.MatchResultException.Reason;
 import ru.goalissimo.backend.matches.application.port.in.ConfirmMatchResultInPort;
 import ru.goalissimo.backend.matches.application.port.out.MatchResultOutPort;
+import ru.goalissimo.backend.matches.domain.model.MatchOutcome;
 
-/** Фиксирует итоговый счёт после проверки времени матча, доступа и голов. */
+/** Фиксирует итоговый счёт и исход после проверки времени матча, доступа и голов. */
 public final class ConfirmMatchResultUseCase implements ConfirmMatchResultInPort {
 
     private final MatchResultOutPort results;
@@ -21,7 +22,10 @@ public final class ConfirmMatchResultUseCase implements ConfirmMatchResultInPort
 
     /** {@inheritDoc} */
     @Override
-    public void confirm(long matchId, MatchEditor editor, int firstTeamScore, int secondTeamScore) {
+    public void confirm(
+            long matchId, MatchEditor editor, int firstTeamScore, int secondTeamScore,
+            MatchOutcome outcome
+    ) {
         if (!editor.organizer() && !editor.referee()) {
             throw new MatchResultException(Reason.MATCH_RESULT_FORBIDDEN);
         }
@@ -38,15 +42,24 @@ public final class ConfirmMatchResultUseCase implements ConfirmMatchResultInPort
             if (now.isBefore(end)) {
                 throw new MatchResultException(Reason.MATCH_NOT_ENDED);
             }
-            var goals = results.countGoals(matchId);
-            if (goals.unresolvedGoals() > 0) {
-                throw new MatchResultException(Reason.MATCH_GOAL_TEAM_UNRESOLVED);
-            }
-            if (goals.firstTeamGoals() != firstTeamScore
-                    || goals.secondTeamGoals() != secondTeamScore) {
-                throw new MatchResultException(Reason.MATCH_RESULT_SCORE_MISMATCH);
-            }
-            results.confirm(matchId, firstTeamScore, secondTeamScore, now);
+            validateResult(matchId, firstTeamScore, secondTeamScore, outcome);
+            results.confirm(matchId, firstTeamScore, secondTeamScore, outcome, now);
         });
+    }
+
+    private void validateResult(
+            long matchId, int firstTeamScore, int secondTeamScore, MatchOutcome outcome
+    ) {
+        if (outcome == null || !outcome.matchesScore(firstTeamScore, secondTeamScore)) {
+            throw new MatchResultException(Reason.MATCH_SCORE_OUTCOME_MISMATCH);
+        }
+        var goals = results.countGoals(matchId);
+        if (goals.unresolvedGoals() > 0) {
+            throw new MatchResultException(Reason.MATCH_GOAL_TEAM_UNRESOLVED);
+        }
+        if (goals.firstTeamGoals() != firstTeamScore
+                || goals.secondTeamGoals() != secondTeamScore) {
+            throw new MatchResultException(Reason.MATCH_RESULT_SCORE_MISMATCH);
+        }
     }
 }

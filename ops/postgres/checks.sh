@@ -18,6 +18,6 @@ wait_replicas() {
 
 route_counts() {
     sql "$1" -c "SELECT COALESCE(sum(calls) FILTER (WHERE query ILIKE 'INSERT INTO role_applications (%'), 0),
-        COALESCE(sum(calls) FILTER (WHERE query ILIKE 'SELECT application_id,%FROM role_applications%WHERE applicant_id%ORDER BY%'), 0)
+        COALESCE(sum(calls) FILTER (WHERE query ILIKE 'SELECT %FROM role_applications%WHERE %applicant_id%ORDER BY %application_id desc%'), 0)
         FROM pg_stat_statements WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database())"
 }

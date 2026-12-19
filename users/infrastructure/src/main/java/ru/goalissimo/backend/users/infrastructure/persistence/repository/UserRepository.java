@@ -2,6 +2,8 @@ package ru.goalissimo.backend.users.infrastructure.persistence.repository;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -108,4 +110,33 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
     @Query(value = "INSERT INTO organizers (user_id, contact_email, contact_phone) "
             + "VALUES (?1, ?2, ?3)", nativeQuery = true)
     void insertOrganizer(Long userId, String contactEmail, String contactPhone);
+
+    /**
+     * Возвращает назначенные роли пользователя.
+     */
+    @Query(value =
+            """
+            SELECT authority_title FROM authorities WHERE user_id = :applicant
+            """, nativeQuery = true)
+    List<String> findRoleTitles(@Param("applicant") long applicant);
+
+    /**
+     * Блокирует учётную запись на время подачи или рассмотрения заявки.
+     */
+    @Query(value =
+            """
+            SELECT user_id FROM users WHERE user_id = :applicant FOR NO KEY UPDATE
+            """, nativeQuery = true)
+    Optional<Long> lockApplicant(@Param("applicant") long applicant);
+
+    /**
+     * Выдаёт роль при её отсутствии.
+     */
+    @Modifying
+    @Query(value =
+            """
+            INSERT INTO authorities (user_id, authority_title) VALUES (:applicant, :role)
+            ON CONFLICT (user_id, authority_title) DO NOTHING
+            """, nativeQuery = true)
+    void grantRole(@Param("applicant") long applicant, @Param("role") String role);
 }

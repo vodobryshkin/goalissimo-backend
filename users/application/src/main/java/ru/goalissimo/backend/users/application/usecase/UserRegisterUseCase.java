@@ -1,5 +1,6 @@
 package ru.goalissimo.backend.users.application.usecase;
 
+import java.util.Set;
 import ru.goalissimo.backend.users.application.dto.CoachRegistrationCommand;
 import ru.goalissimo.backend.users.application.dto.OrganizerRegistrationCommand;
 import ru.goalissimo.backend.users.application.dto.PlayerRegistrationCommand;
@@ -102,7 +103,7 @@ public class UserRegisterUseCase implements UserRegisterInPort {
                 command.getEmail(), command.getGender()
         );
         UserModel saved = userRegisterOutPort.saveOrganizer(
-                user, UserRole.ROLE_USER, command.getProfile()
+                user, Set.of(UserRole.ROLE_USER, UserRole.ROLE_ORGANIZER), command.getProfile()
         );
         return new UserRegisterResult(saved.getId(), saved.getUsername());
     }

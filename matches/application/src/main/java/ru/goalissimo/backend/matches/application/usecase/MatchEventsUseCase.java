@@ -10,6 +10,7 @@ import ru.goalissimo.backend.matches.application.exception.MatchEventEditExcepti
 import ru.goalissimo.backend.matches.application.port.in.MatchEventsInPort;
 import ru.goalissimo.backend.matches.application.port.out.MatchEventsOutPort;
 import ru.goalissimo.backend.matches.domain.model.MatchEvent;
+import ru.goalissimo.backend.matches.domain.model.MatchEventType;
 
 /**
  * Сценарии просмотра и записи событий опубликованного матча.
@@ -54,7 +55,8 @@ public final class MatchEventsUseCase implements MatchEventsInPort {
             if (changes.type() == null || changes.description() == null) {
                 throw new MatchEventEditException(Reason.INVALID_MATCH_EVENT);
             }
-            validateFields(matchId, changes.playerId(), changes.description());
+            validateFields(
+                    matchId, changes.type(), changes.playerId(), changes.description(), true);
             return events.create(
                     matchId, changes.playerId(), changes.type(), changes.description());
         });
@@ -77,7 +79,7 @@ public final class MatchEventsUseCase implements MatchEventsInPort {
             var type = changes.type() == null ? event.type() : changes.type();
             String description = changes.description() == null
                     ? event.description() : changes.description();
-            validateFields(matchId, changes.playerId(), description);
+            validateFields(matchId, type, playerId, description, changes.playerSpecified());
             return events.update(new MatchEvent(eventId, matchId, playerId, type, description));
         });
     }
@@ -108,11 +110,20 @@ public final class MatchEventsUseCase implements MatchEventsInPort {
         }
     }
 
-    private void validateFields(long matchId, Long playerId, String description) {
+    private void validateFields(
+            long matchId, MatchEventType type, Long playerId, String description,
+            boolean playerSpecified
+    ) {
         if (description.isBlank()) {
             throw new MatchEventEditException(Reason.INVALID_MATCH_EVENT);
         }
-        if (playerId != null && !events.isRosterPlayer(matchId, playerId)) {
+        boolean goal = type == MatchEventType.GOAL;
+        if (goal && playerId == null) {
+            throw new MatchEventEditException(Reason.GOAL_PLAYER_REQUIRED);
+        }
+        // Для гола проверяется и ранее сохранённый игрок.
+        boolean checkRoster = goal || playerSpecified;
+        if (checkRoster && playerId != null && !events.isRosterPlayer(matchId, playerId)) {
             throw new MatchEventEditException(Reason.PLAYER_NOT_IN_MATCH_ROSTER);
         }
     }

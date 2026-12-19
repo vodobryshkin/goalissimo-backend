@@ -1,16 +1,39 @@
 package ru.goalissimo.backend.matches.infrastructure.dto.web;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
+import ru.goalissimo.backend.matches.domain.model.MatchOutcome;
 
 /**
- * Итоговый счёт матча.
+ * Итоговый результат матча.
  *
  * @param firstTeamScore число голов первой команды с учётом автоголов
  * @param secondTeamScore число голов второй команды с учётом автоголов
+ * @param result исход матча, согласованный с игровым счётом
  */
 public record MatchResultRequest(
         @NotNull @PositiveOrZero Integer firstTeamScore,
-        @NotNull @PositiveOrZero Integer secondTeamScore
+        @NotNull @PositiveOrZero Integer secondTeamScore,
+        @NotNull MatchOutcome result
 ) {
+
+    /**
+     * Принимает исход по имени enum, исключая выбор по числовому порядку.
+     *
+     * @param firstTeamScore игровой счёт первой команды
+     * @param secondTeamScore игровой счёт второй команды
+     * @param result имя исхода
+     * @return запрос на фиксацию результата
+     */
+    @JsonCreator(mode = JsonCreator.Mode.PROPERTIES)
+    public static MatchResultRequest fromJson(
+            @JsonProperty("firstTeamScore") Integer firstTeamScore,
+            @JsonProperty("secondTeamScore") Integer secondTeamScore,
+            @JsonProperty("result") String result
+    ) {
+        var outcome = result == null ? null : MatchOutcome.valueOf(result);
+        return new MatchResultRequest(firstTeamScore, secondTeamScore, outcome);
+    }
 }
