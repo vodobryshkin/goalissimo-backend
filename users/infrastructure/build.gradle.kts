@@ -907,14 +907,19 @@ tasks.named("smartDocOpenApi") {
 
         val matchResultPath = "/api/v1/matches/{matchId}/result"
         teamOperation(
-            matchResultPath, "put", "204", "Итоговый счёт подтверждён", editorRequired,
+            matchResultPath, "put", "204", "Итоговый счёт и исход подтверждены", editorRequired,
+            "400" to ("Некорректный счёт или неизвестный либо пропущенный result. " +
+                "MATCH_SCORE_OUTCOME_MISMATCH, если исход не соответствует счёту"),
             "404" to "Опубликованный матч отсутствует",
             "409" to ("MATCH_NOT_ENDED до окончания матча, MATCH_RESULT_SCORE_MISMATCH при расхождении " +
                 "с голами или MATCH_GOAL_TEAM_UNRESOLVED, если команда гола не определена"),
             hasBody = true
         )
         val resultRequest = requiredRequestSchema(matchResultPath, "put")
-        definition(resultRequest)["required"] = scoreFields
+        definition(resultRequest).putAll(mapOf(
+            "required" to scoreFields + "result",
+            "example" to mapOf("firstTeamScore" to 0, "secondTeamScore" to 0, "result" to "DRAW_REGULATION")
+        ))
         scoreFields.forEach { model(resultRequest)[it] = nonNegativeInteger }
 
         val draftsPath = "$schedulePath/drafts"

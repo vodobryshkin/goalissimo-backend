@@ -14,6 +14,7 @@ public final class MatchResultException extends RuntimeException {
         MATCH_RESULT_FORBIDDEN,
         MATCH_NOT_ENDED,
         INVALID_MATCH_SCORE,
+        MATCH_SCORE_OUTCOME_MISMATCH,
         MATCH_GOAL_TEAM_UNRESOLVED,
         MATCH_RESULT_SCORE_MISMATCH
     }
