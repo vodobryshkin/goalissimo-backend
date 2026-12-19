@@ -229,12 +229,19 @@ tasks.named("smartDocOpenApi") {
                 @Suppress("UNCHECKED_CAST")
                 val operation = (paths[path] as Map<*, *>)[method] as MutableMap<String, Any>
                 operation["security"] = listOf(mapOf("bearerAuth" to emptyList<String>()))
-                val errors = mapOf(
+                val errors = mutableMapOf(
                     "401" to mapOf("description" to "Требуется действительный JWT"),
                     "403" to mapOf("description" to "Нет доступа к изображению владельца"),
                     "404" to problemResponse("Владелец или изображение отсутствует"),
                     "503" to problemResponse("Недоступен бакет или не удалось прочитать либо сохранить ссылку")
                 )
+                if ("{teamId}" in path) {
+                    operation["parameters"] = listOf(mapOf(
+                        "in" to "path", "name" to "teamId", "required" to true,
+                        "schema" to mapOf("type" to "integer", "format" to "int64", "minimum" to 1)
+                    ))
+                    errors["400"] = mapOf("description" to "Требуется положительный teamId")
+                }
                 if (method == "get") {
                     operation["responses"] = errors + mapOf(
                         "200" to mapOf("description" to "Исходные байты", "content" to
@@ -256,6 +263,7 @@ tasks.named("smartDocOpenApi") {
             }
         }
         imageResource("/api/v1/auth/me/avatar")
+        imageResource("/api/v1/teams/{teamId}/logo")
 
         val roleApplications = "/api/v1/users/role-applications"
         val roleApplicationErrors = mapOf(
