@@ -695,12 +695,14 @@ tasks.named("smartDocOpenApi") {
         val upcoming = (paths["/api/v1/matches/upcoming"] as Map<*, *>)["get"] as MutableMap<String, Any>
         @Suppress("UNCHECKED_CAST")
         val teamList = (paths[teamCatalog] as Map<*, *>)["get"] as MutableMap<String, Any>
+        @Suppress("UNCHECKED_CAST")
+        val playerList = (paths["/api/v1/players"] as Map<*, *>)["get"] as MutableMap<String, Any>
         val pageParameters = mapOf(
             "query" to mapOf("type" to "string"),
             "page" to mapOf("type" to "integer", "format" to "int32", "minimum" to 0, "default" to 0),
             "size" to mapOf("type" to "integer", "format" to "int32", "minimum" to 1, "maximum" to 100, "default" to 20)
         )
-        listOf(upcoming, teamList).forEach { operation ->
+        listOf(upcoming, teamList, playerList).forEach { operation ->
             operation["security"] = listOf(mapOf("bearerAuth" to emptyList<String>()))
             (operation["parameters"] as List<*>).forEach { parameter ->
                 @Suppress("UNCHECKED_CAST")
@@ -745,6 +747,21 @@ tasks.named("smartDocOpenApi") {
         definition(teamItems)["required"] = listOf("id", "title", "logoLink")
         model(teamItems)["id"] = positiveId
         model(teamItems)["logoLink"] = mapOf("type" to listOf("string", "null"))
+
+        @Suppress("UNCHECKED_CAST")
+        val playerListResponses = playerList["responses"] as MutableMap<String, Any>
+        listOf("400", "401").forEach { playerListResponses[it] = upcomingResponses.getValue(it) }
+        @Suppress("UNCHECKED_CAST")
+        val playerListSuccess = playerListResponses.getValue("200") as MutableMap<String, Any>
+        playerListSuccess["description"] = "Страница каталога игроков. Для пустой страницы items содержит []."
+        useJsonContent(playerListSuccess)
+        val playerListMedia = media(playerListSuccess)
+        playerListMedia.remove("examples")
+        val playerPage = describePage(playerListMedia["schema"] as Map<*, *>)
+        val playerItems = (playerPage["items"] as Map<*, *>)["items"] as Map<*, *>
+        definition(playerItems)["required"] = listOf("playerId", "displayName", "avatarLink")
+        model(playerItems)["playerId"] = positiveId + mapOf("description" to "Идентификатор профиля игрока")
+        model(playerItems)["avatarLink"] = mapOf("type" to listOf("string", "null"))
 
         val upcomingPageFields = describePage(upcomingPage)
         val upcomingItems = (upcomingPageFields["items"] as Map<*, *>)["items"] as Map<*, *>
