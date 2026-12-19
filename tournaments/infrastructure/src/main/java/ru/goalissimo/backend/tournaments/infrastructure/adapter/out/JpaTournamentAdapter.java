@@ -1,7 +1,13 @@
 package ru.goalissimo.backend.tournaments.infrastructure.adapter.out;
 
 import java.util.Optional;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+import ru.goalissimo.backend.tournaments.application.dto.MyTournamentPage;
+import ru.goalissimo.backend.tournaments.application.dto.MyTournamentSummary;
+import ru.goalissimo.backend.tournaments.application.port.out.FindMyTournamentsOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.FindOrganizerOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.SaveTournamentOutPort;
 import ru.goalissimo.backend.tournaments.domain.model.Tournament;
@@ -9,10 +15,11 @@ import ru.goalissimo.backend.tournaments.infrastructure.persistence.entity.Tourn
 import ru.goalissimo.backend.tournaments.infrastructure.persistence.repository.TournamentRepository;
 
 /**
- * Выполняет операции создания турнира через Spring Data JPA.
+ * Читает и сохраняет турниры через Spring Data JPA.
  */
 @Repository
-public class JpaTournamentAdapter implements FindOrganizerOutPort, SaveTournamentOutPort {
+public class JpaTournamentAdapter
+        implements FindOrganizerOutPort, SaveTournamentOutPort, FindMyTournamentsOutPort {
 
     private final TournamentRepository tournaments;
 
@@ -31,5 +38,17 @@ public class JpaTournamentAdapter implements FindOrganizerOutPort, SaveTournamen
     @Override
     public long save(Tournament tournament) {
         return tournaments.save(new TournamentEntity(tournament)).getId();
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public MyTournamentPage findByUserId(long userId, int page, int size) {
+        var result = tournaments.findMine(userId, PageRequest.of(page, size)).map(tournament ->
+                new MyTournamentSummary(
+                        tournament.getId(), tournament.getTitle(),
+                        tournament.getFormat(), tournament.getStartDate()));
+        return new MyTournamentPage(result.getContent(), result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages());
     }
 }

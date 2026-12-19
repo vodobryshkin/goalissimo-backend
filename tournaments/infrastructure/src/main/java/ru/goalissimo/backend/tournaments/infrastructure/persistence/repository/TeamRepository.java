@@ -25,6 +25,25 @@ public interface TeamRepository extends JpaRepository<TeamEntity, Long> {
     /** Возвращает страницу команд с указанной частью названия без учёта регистра. */
     Page<TeamEntity> findByTitleContainingIgnoreCase(String title, Pageable pageable);
 
+    /** Читает команды пользователя, объединяя обе его роли в одной строке команды. */
+    @Query(value =
+            """
+            SELECT t.team_id AS id, t.title, t.logo_link,
+                   BOOL_OR(m.is_player) AS player, BOOL_OR(m.is_coach) AS coach
+            FROM (
+                SELECT tp.team_id, true AS is_player, false AS is_coach
+                FROM players p JOIN teams_players tp USING (player_id)
+                WHERE p.user_id = :userId
+                UNION ALL
+                SELECT tc.team_id, false, true
+                FROM coaches c JOIN teams_coaches tc USING (coach_id)
+                WHERE c.user_id = :userId
+            ) m JOIN teams t USING (team_id)
+            GROUP BY t.team_id
+            ORDER BY t.title, t.team_id
+            """, nativeQuery = true)
+    List<TeamMembershipRow> findMemberships(@Param("userId") long userId);
+
     /**
      * Возвращает ID тренера, если у пользователя есть профиль тренера.
      */

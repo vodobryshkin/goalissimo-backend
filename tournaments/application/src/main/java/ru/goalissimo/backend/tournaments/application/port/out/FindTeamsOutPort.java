@@ -1,9 +1,10 @@
 package ru.goalissimo.backend.tournaments.application.port.out;
 
+import java.util.List;
+import ru.goalissimo.backend.tournaments.application.dto.MyTeamSummary;
 import ru.goalissimo.backend.tournaments.application.dto.TeamPage;
 
 /** Выходной порт чтения каталога команд. */
-@FunctionalInterface
 public interface FindTeamsOutPort {
 
     /**
@@ -15,4 +16,12 @@ public interface FindTeamsOutPort {
      * @return страница каталога
      */
     TeamPage findByTitle(String title, int page, int size);
+
+    /**
+     * Читает команды и подтверждённые связи пользователя с ними.
+     *
+     * @param userId идентификатор пользователя
+     * @return команды с ролями пользователя
+     */
+    List<MyTeamSummary> findByUserId(long userId);
 }
