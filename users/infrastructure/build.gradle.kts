@@ -763,6 +763,33 @@ tasks.named("smartDocOpenApi") {
         model(playerItems)["playerId"] = positiveId + mapOf("description" to "Идентификатор профиля игрока")
         model(playerItems)["avatarLink"] = mapOf("type" to listOf("string", "null"))
 
+        val playerStatisticsPath = paths["/api/v1/statistics/players/{playerId}"] as Map<*, *>
+        @Suppress("UNCHECKED_CAST")
+        val playerStatistics = playerStatisticsPath["get"] as MutableMap<String, Any>
+        val playerProfileId = positiveId + mapOf("description" to "Идентификатор профиля игрока")
+        playerStatistics["security"] = playerList.getValue("security")
+        playerStatistics["parameters"] = listOf(mapOf(
+            "name" to "playerId", "in" to "path", "required" to true,
+            "schema" to playerProfileId, "example" to 42
+        ))
+        @Suppress("UNCHECKED_CAST")
+        val playerStatisticsResponses = playerStatistics.getValue("responses") as MutableMap<String, Any>
+        playerStatisticsResponses["400"] = mapOf("description" to "Некорректный playerId")
+        playerStatisticsResponses["401"] = playerListResponses.getValue("401")
+        playerStatisticsResponses["404"] = mapOf("description" to "Профиль игрока отсутствует")
+        @Suppress("UNCHECKED_CAST")
+        val playerStatisticsSuccess = playerStatisticsResponses.getValue("200") as MutableMap<String, Any>
+        playerStatisticsSuccess["description"] = "Количество голов в завершённых матчах с подтверждённым счётом"
+        useJsonContent(playerStatisticsSuccess)
+        val playerStatisticsMedia = media(playerStatisticsSuccess)
+        playerStatisticsMedia.remove("examples")
+        val playerStatisticsSchema = playerStatisticsMedia.getValue("schema") as Map<*, *>
+        definition(playerStatisticsSchema)["required"] = listOf("playerId", "goals")
+        val playerStatisticsFields = model(playerStatisticsSchema)
+        playerStatisticsFields["playerId"] = playerProfileId
+        playerStatisticsFields["goals"] = mapOf("type" to "integer", "format" to "int64", "minimum" to 0)
+        playerStatisticsMedia["example"] = mapOf("playerId" to 42, "goals" to 3)
+
         val upcomingPageFields = describePage(upcomingPage)
         val upcomingItems = (upcomingPageFields["items"] as Map<*, *>)["items"] as Map<*, *>
         val upcomingFields = model(upcomingItems)
