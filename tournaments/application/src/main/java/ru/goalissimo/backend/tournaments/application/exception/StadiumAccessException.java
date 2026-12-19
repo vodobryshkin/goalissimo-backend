@@ -45,6 +45,11 @@ public final class StadiumAccessException extends RuntimeException {
         STADIUM_NOT_LINKED,
 
         /**
+         * Окно с указанными границами отсутствует в этом турнире на этом стадионе.
+         */
+        STADIUM_WINDOW_NOT_FOUND,
+
+        /**
          * Реквизиты общей площадки может изменить её создатель.
          */
         STADIUM_OWNER_REQUIRED,

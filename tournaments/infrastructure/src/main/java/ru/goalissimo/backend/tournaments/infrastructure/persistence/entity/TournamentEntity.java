@@ -9,9 +9,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
-import lombok.AccessLevel;
 import lombok.Getter;
-import lombok.NoArgsConstructor;
+import ru.goalissimo.backend.tournaments.domain.model.Tournament;
 import ru.goalissimo.backend.tournaments.domain.model.TournamentFormat;
 
 /**
@@ -20,7 +19,6 @@ import ru.goalissimo.backend.tournaments.domain.model.TournamentFormat;
 @Entity
 @Table(name = "tournaments")
 @Getter
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class TournamentEntity {
 
     @Id
@@ -50,6 +48,38 @@ public class TournamentEntity {
     @Column(name = "groups_per_tournament")
     private Integer groupCount;
 
+    @Column(name = "roster_revision", insertable = false, updatable = false)
+    private long rosterRevision;
+
     @Column(name = "start_date")
     private LocalDate startDate;
+
+    /**
+     * Создаёт пустую сущность для JPA.
+     */
+    protected TournamentEntity() {
+        // Поля заполняет JPA при чтении записи.
+    }
+
+    /**
+     * Создаёт запись по проверенным параметрам турнира.
+     */
+    public TournamentEntity(Tournament tournament) {
+        this.organizerId = tournament.getOrganizerId();
+        this.title = tournament.getTitle();
+        this.description = tournament.getDescription();
+        this.format = tournament.getFormat();
+        this.playersPerTeam = tournament.getPlayersPerTeam();
+        this.plannedTeamCount = tournament.getPlannedTeamCount();
+        this.groupCount = tournament.getGroupCount();
+        this.startDate = tournament.getStartDate();
+    }
+
+    /**
+     * Возвращает параметры турнира для сценариев приложения.
+     */
+    public Tournament toModel() {
+        return new Tournament(organizerId, title, description, playersPerTeam, plannedTeamCount,
+                format, groupCount, startDate);
+    }
 }

@@ -55,18 +55,19 @@ public class MatchEventController {
     }
 
     /**
-     * Список событий матча.
+     * Возвращает список событий матча.
      *
      * @apiNote Возвращает все сохранённые события опубликованного матча в порядке возрастания
      *     идентификатора. Для матча без событий возвращается пустой массив. Для доступа нужен
      *     действительный JWT. Подходит любая роль.
      *
-     * @param matchId идентификатор опубликованного матча из расписания
-     * @return 200 с массивом событий, 400 если matchId не является целым числом формата int64,
-     *     401 без действительного JWT, 404 если матч отсутствует
+     * @param matchId положительный идентификатор опубликованного матча из расписания
+     * @return 200 с массивом событий, в том числе пустым, 400 если matchId не является
+     *     положительным целым числом формата int64, 401 без действительного JWT,
+     *     404 если матч отсутствует
      */
     @GetMapping(value = EVENTS_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
-    public List<MatchEventResponse> list(@PathVariable(MATCH_ID) long matchId) {
+    public List<MatchEventResponse> list(@PathVariable(MATCH_ID) @Positive long matchId) {
         return events.list(matchId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "MATCH_NOT_FOUND"))
@@ -74,19 +75,21 @@ public class MatchEventController {
     }
 
     /**
-     * Одно событие матча.
+     * Возвращает одно событие матча.
      *
      * @apiNote Возвращает событие, зарегистрированное в указанном опубликованном матче.
      *     Для доступа нужен действительный JWT. Подходит любая роль.
      *
-     * @param matchId идентификатор опубликованного матча из расписания
-     * @param eventId идентификатор события из списка событий
-     * @return 200 с событием, 400 при некорректном идентификаторе, 401 без действительного JWT,
-     *     404 если в указанном матче нет такого события
+     * @param matchId положительный идентификатор опубликованного матча из расписания
+     * @param eventId положительный идентификатор события из списка событий
+     * @return 200 с событием, 400 если любой из идентификаторов не является положительным
+     *     целым числом формата int64, 401 без действительного JWT, 404 если матч или событие
+     *     отсутствует либо событие принадлежит другому матчу
      */
     @GetMapping(value = EVENT_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
     public MatchEventResponse get(
-            @PathVariable(MATCH_ID) long matchId, @PathVariable(EVENT_ID) long eventId
+            @PathVariable(MATCH_ID) @Positive long matchId,
+            @PathVariable(EVENT_ID) @Positive long eventId
     ) {
         return events.get(matchId, eventId).map(MatchEventController::response)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -96,10 +99,15 @@ public class MatchEventController {
     /**
      * Добавляет событие после начала матча.
      *
+     * @apiNote Для GOAL обязателен playerId игрока из подтверждённого состава матча.
+     *
      * @param matchId идентификатор матча
-     * @param request обязательные тип и описание, а также необязательный игрок
+     * @param request тип, описание и идентификатор игрока
      * @param jwt проверенный токен пользователя
-     * @return 201 с созданным событием
+     * @return 201 с созданным событием, 400 при некорректном запросе, в том числе
+     *     GOAL_PLAYER_REQUIRED при отсутствии игрока у гола и PLAYER_NOT_IN_MATCH_ROSTER
+     *     для игрока вне состава, 401 без JWT, 403 без права редактирования,
+     *     404 если матч отсутствует, 409 если матч ещё не начался
      * @ignoreParams jwt
      */
     @PostMapping(value = EVENTS_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
@@ -115,13 +123,18 @@ public class MatchEventController {
     /**
      * Исправляет переданные поля события после начала матча.
      *
-     * @apiNote Пропущенные поля сохраняются.
-     *     Значение null для playerId снимает привязку к игроку.
+     * @apiNote Пропущенные поля сохраняются. Если итоговый тип события GOAL, у него должен
+     *     быть игрок из подтверждённого состава матча. При другом итоговом типе значение null
+     *     для playerId снимает привязку к игроку. При отказе событие сохраняется без изменений.
+     *
      * @param matchId идентификатор матча
      * @param eventId идентификатор события
      * @param request изменяемые поля события
      * @param jwt проверенный токен пользователя
-     * @return 200 с изменённым событием
+     * @return 200 с изменённым событием, 400 при некорректном запросе, в том числе
+     *     GOAL_PLAYER_REQUIRED при отсутствии игрока у гола и PLAYER_NOT_IN_MATCH_ROSTER
+     *     для игрока вне состава, 401 без JWT, 403 без права редактирования,
+     *     404 если матч или событие отсутствует, 409 если матч ещё не начался
      * @ignoreParams jwt
      */
     @PatchMapping(value = EVENT_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
@@ -159,7 +172,8 @@ public class MatchEventController {
             case MATCH_NOT_FOUND, MATCH_EVENT_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case MATCH_EVENT_FORBIDDEN -> HttpStatus.FORBIDDEN;
             case MATCH_NOT_STARTED -> HttpStatus.CONFLICT;
-            case INVALID_MATCH_EVENT, PLAYER_NOT_IN_MATCH_ROSTER -> HttpStatus.BAD_REQUEST;
+            case INVALID_MATCH_EVENT, GOAL_PLAYER_REQUIRED, PLAYER_NOT_IN_MATCH_ROSTER ->
+                    HttpStatus.BAD_REQUEST;
         };
         return ProblemDetail.forStatusAndDetail(status, exception.getMessage());
     }

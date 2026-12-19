@@ -16,6 +16,7 @@ import ru.goalissimo.backend.tournaments.application.dto.CreateTournamentStadium
 import ru.goalissimo.backend.tournaments.application.dto.TournamentStadium;
 import ru.goalissimo.backend.tournaments.application.exception.StadiumAccessException;
 import ru.goalissimo.backend.tournaments.application.port.out.FindOrganizerOutPort;
+import ru.goalissimo.backend.tournaments.application.port.out.TournamentScheduleOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TournamentStadiumsOutPort;
 import ru.goalissimo.backend.tournaments.application.port.out.TournamentTeamsOutPort;
 import ru.goalissimo.backend.tournaments.domain.exception.TournamentOrganizerMismatchException;
@@ -38,7 +39,9 @@ class TournamentStadiumsUseCaseTest {
     private final FindOrganizerOutPort organizers = mock(FindOrganizerOutPort.class);
     private final TournamentTeamsOutPort tournaments = mock(TournamentTeamsOutPort.class);
     private final TournamentStadiumsOutPort stadiums = mock(TournamentStadiumsOutPort.class);
-    private final TournamentStadiumsUseCase useCase = new TournamentStadiumsUseCase(organizers, tournaments, stadiums);
+    private final TournamentScheduleOutPort matches = mock(TournamentScheduleOutPort.class);
+    private final TournamentStadiumsUseCase useCase =
+            new TournamentStadiumsUseCase(organizers, tournaments, stadiums, matches);
 
     @BeforeEach
     void set_up_tournament() {
@@ -70,6 +73,21 @@ class TournamentStadiumsUseCaseTest {
         assertThatThrownBy(() -> useCase.addWindow(18, TOURNAMENT, STADIUM, WINDOW))
                 .isInstanceOf(TournamentOrganizerMismatchException.class);
         verifyNoInteractions(stadiums);
+    }
+
+    @Test
+    void checks_ownership_before_changing_a_window() {
+        when(organizers.findIdByUserId(18)).thenReturn(Optional.of(3L));
+
+        assertThatThrownBy(() -> useCase.changeWindow(18, TOURNAMENT, STADIUM, WINDOW, null))
+                .isInstanceOf(TournamentOrganizerMismatchException.class);
+        verifyNoInteractions(stadiums);
+    }
+
+    @Test
+    void refuses_to_replace_an_unknown_window() {
+        assertThatThrownBy(() -> useCase.changeWindow(OWNER, TOURNAMENT, STADIUM, WINDOW, WINDOW))
+                .isInstanceOf(StadiumAccessException.class).hasMessage("STADIUM_WINDOW_NOT_FOUND");
     }
 
     @Test

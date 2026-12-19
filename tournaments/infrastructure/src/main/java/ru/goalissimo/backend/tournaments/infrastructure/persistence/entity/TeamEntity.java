@@ -6,9 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import lombok.AccessLevel;
 import lombok.Getter;
-import lombok.NoArgsConstructor;
 
 /**
  * Запись команды в PostgreSQL.
@@ -16,7 +14,6 @@ import lombok.NoArgsConstructor;
 @Entity
 @Table(name = "teams")
 @Getter
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class TeamEntity {
 
     @Id
@@ -32,4 +29,20 @@ public class TeamEntity {
 
     @Column(name = "logo_link")
     private String logoLink;
+
+    /**
+     * Создаёт пустую сущность для JPA.
+     */
+    protected TeamEntity() {
+        // Поля заполняет JPA при чтении записи.
+    }
+
+    /**
+     * Создаёт запись новой команды.
+     */
+    public TeamEntity(String title, String description, String logoLink) {
+        this.title = title;
+        this.description = description;
+        this.logoLink = logoLink;
+    }
 }

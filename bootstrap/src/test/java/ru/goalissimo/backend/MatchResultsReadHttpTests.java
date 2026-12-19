@@ -1,6 +1,7 @@
 package ru.goalissimo.backend;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -10,6 +11,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -17,6 +19,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -33,6 +36,7 @@ import ru.goalissimo.backend.users.infrastructure.adapter.out.JwtAccessTokenIssu
 class MatchResultsReadHttpTests {
 
     private static final String RESULTS_PATH = "/api/v1/matches/results";
+    private static final String UPCOMING_PATH = "/api/v1/matches/upcoming";
     private static final String DETAIL_PATH = "/api/v1/matches/{matchId}";
     private static final String FIRST_ID = "$.items[0].id";
     private static final String TOTAL_COUNT = "$.totalElements";
@@ -98,6 +102,48 @@ class MatchResultsReadHttpTests {
                 .andExpect(jsonPath(FIRST_ID).value(older)).andExpect(jsonPath(TOTAL_COUNT).value(3));
 
         assertThat(firstPage.getContentType()).isEqualTo("application/json");
+    }
+
+    @Test
+    void searches_literal_substrings_in_both_match_catalogs() throws Exception {
+        // Arrange
+        long owner = fixtures.organizer("literal-search-owner");
+        long home = fixtures.team("ФК Динамо_2 Юниоры");
+        long away = fixtures.team("ФК Резерв 100% Юниоры");
+        long otherHome = fixtures.team("ФК Динамо-2 Юниоры");
+        long otherAway = fixtures.team("ФК Резерв 100 игроков");
+        long tournament = fixtures.tournament(owner, List.of(home, away), "Кубок Юг\\Север");
+        long otherTournament = fixtures.tournament(owner, List.of(otherHome, otherAway), "Кубок ЮгСевер");
+        long stadium = fixtures.attachStadium(owner, tournament, "Арена");
+        long otherStadium = fixtures.attachStadium(owner, otherTournament, "Другая арена");
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC).withNano(0);
+
+        final long upcoming = fixtures.publishMatch(tournament, stadium, home, away, now.plusDays(2));
+        fixtures.publishMatch(otherTournament, otherStadium, otherHome, otherAway, now.plusDays(1));
+        long finished = fixtures.publishMatch(tournament, stadium, away, home, now.minusHours(3));
+        long otherFinished = fixtures.publishMatch(
+                otherTournament, otherStadium, otherAway, otherHome, now.minusHours(2));
+        confirmScore(finished);
+        confirmScore(otherFinished);
+        String auth = bearer(owner, UserRole.ROLE_USER);
+
+        // Act
+        var upcomingByHome = mvc.perform(searchFirstPage(UPCOMING_PATH, auth, "дИНАМО_2"));
+        var upcomingByAway = mvc.perform(searchFirstPage(UPCOMING_PATH, auth, "рЕЗЕРВ 100%"));
+        var upcomingByTournament = mvc.perform(searchFirstPage(UPCOMING_PATH, auth, "юГ\\сеВ"));
+        var resultsByAway = mvc.perform(searchFirstPage(RESULTS_PATH, auth, "дИНАМО_2"));
+        var resultsByHome = mvc.perform(searchFirstPage(RESULTS_PATH, auth, "рЕЗЕРВ 100%"));
+        var resultsByTournament = mvc.perform(searchFirstPage(RESULTS_PATH, auth, "юГ\\сеВ"));
+
+        // Assert
+        assertAll(
+                expectOnlyMatch(upcomingByHome, upcoming),
+                expectOnlyMatch(upcomingByAway, upcoming),
+                expectOnlyMatch(upcomingByTournament, upcoming),
+                expectOnlyMatch(resultsByAway, finished),
+                expectOnlyMatch(resultsByHome, finished),
+                expectOnlyMatch(resultsByTournament, finished)
+        );
     }
 
     @Test
@@ -170,6 +216,20 @@ class MatchResultsReadHttpTests {
     private static MockHttpServletRequestBuilder searchPage(String auth, String page) {
         return get(RESULTS_PATH).header(HttpHeaders.AUTHORIZATION, auth)
                 .param("query", "  пОЛИТЕХ  ").param("page", page).param("size", "1");
+    }
+
+    private static MockHttpServletRequestBuilder searchFirstPage(String path, String auth, String query) {
+        // При полной странице Spring Data выполняет запрос подсчёта.
+        return get(path).header(HttpHeaders.AUTHORIZATION, auth).param("query", query).param("size", "1");
+    }
+
+    private static Executable expectOnlyMatch(ResultActions response, long match) {
+        return () -> response.andExpectAll(
+                status().isOk(),
+                jsonPath("$.items.length()").value(1),
+                jsonPath(FIRST_ID).value(match),
+                jsonPath(TOTAL_COUNT).value(1)
+        );
     }
 
     private static MockHttpServletRequestBuilder detail(long match, String auth) {
