@@ -11,7 +11,7 @@ public final class MatchEventEditException extends RuntimeException {
     /** Коды ошибок записи события. */
     public enum Reason {
         MATCH_NOT_FOUND, MATCH_EVENT_NOT_FOUND, MATCH_EVENT_FORBIDDEN, MATCH_NOT_STARTED,
-        INVALID_MATCH_EVENT, PLAYER_NOT_IN_MATCH_ROSTER
+        INVALID_MATCH_EVENT, GOAL_PLAYER_REQUIRED, PLAYER_NOT_IN_MATCH_ROSTER
     }
 
     private final Reason reason;

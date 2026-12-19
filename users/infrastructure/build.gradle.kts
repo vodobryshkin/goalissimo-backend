@@ -810,19 +810,35 @@ tasks.named("smartDocOpenApi") {
 
         val eventPath = "$matchEventsPath/{eventId}"
         val editorRequired = "Требуется владелец турнира или назначенный судья с соответствующей ролью"
+        val invalidEvent = "400" to ("Некорректный путь или тело запроса, GOAL_PLAYER_REQUIRED без автора гола, " +
+            "PLAYER_NOT_IN_MATCH_ROSTER для игрока вне состава матча")
         val eventNotFound = "404" to "Матч или его событие отсутствует"
         val eventNotStarted = "409" to "MATCH_NOT_STARTED. Матч ещё не начался"
-        teamOperation(matchEventsPath, "post", "201", "Событие создано", editorRequired, eventNotFound, eventNotStarted)
         teamOperation(
-            eventPath, "patch", "200", "Событие изменено", editorRequired, eventNotFound, eventNotStarted, hasBody = true
+            matchEventsPath, "post", "201", "Событие создано", editorRequired, invalidEvent, eventNotFound, eventNotStarted
+        )
+        teamOperation(
+            eventPath, "patch", "200", "Событие изменено", editorRequired,
+            invalidEvent, eventNotFound, eventNotStarted, hasBody = true
         )
         teamOperation(eventPath, "delete", "204", "Событие удалено", editorRequired, eventNotFound, eventNotStarted)
+        val goalType = mapOf("required" to listOf("type"), "properties" to mapOf("type" to mapOf("const" to "GOAL")))
         listOf(matchEventsPath to "post", eventPath to "patch").forEach { (path, method) ->
             requiredRequestSchema(path, method)
             val operation = (paths[path] as Map<*, *>)[method] as Map<*, *>
             val body = operation["requestBody"] as Map<*, *>
-            media(body)["schema"] = mapOf("type" to "object", "properties" to matchEventFields.filterKeys { it != "id" }) +
-                if (method == "post") mapOf("required" to listOf("type", "description")) else mapOf("minProperties" to 1)
+            val required = if (method == "post") {
+                mapOf("required" to listOf("type", "description"))
+            } else {
+                mapOf("minProperties" to 1)
+            }
+            val goalPlayerRequired = if (method == "post") mapOf("required" to listOf("playerId")) else emptyMap()
+            media(body)["schema"] = mapOf(
+                "type" to "object",
+                "properties" to matchEventFields.filterKeys { it != "id" },
+                "if" to goalType,
+                "then" to (mapOf("properties" to mapOf("playerId" to positiveId)) + goalPlayerRequired)
+            ) + required
         }
 
         val matchResultPath = "/api/v1/matches/{matchId}/result"
