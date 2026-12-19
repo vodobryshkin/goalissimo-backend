@@ -1,11 +1,25 @@
 package ru.goalissimo.backend.matches.application.dto;
 
+import lombok.Data;
+
 /**
  * Пользователь, запрашивающий изменение данных матча.
- *
- * @param userId идентификатор пользователя
- * @param organizer наличие роли организатора
- * @param referee наличие роли судьи
  */
-public record MatchEditor(long userId, boolean organizer, boolean referee) {
+@Data
+public final class MatchEditor {
+
+    /**
+     * Идентификатор пользователя.
+     */
+    private final long userId;
+
+    /**
+     * Наличие роли организатора.
+     */
+    private final boolean organizer;
+
+    /**
+     * Наличие роли судьи.
+     */
+    private final boolean referee;
 }

@@ -5,11 +5,9 @@ import jakarta.validation.constraints.Positive;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,7 +16,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
-import ru.goalissimo.backend.matches.application.exception.MatchEventEditException;
 import ru.goalissimo.backend.matches.application.port.in.MatchEventsInPort;
 import ru.goalissimo.backend.matches.domain.model.MatchEvent;
 import ru.goalissimo.backend.matches.infrastructure.dto.web.MatchEventRequest;
@@ -165,21 +162,8 @@ public class MatchEventController {
         events.delete(matchId, eventId, JwtMatchEditor.from(jwt));
     }
 
-    /** Преобразует ошибки записи в HTTP-ответы. */
-    @ExceptionHandler(MatchEventEditException.class)
-    public ProblemDetail editError(MatchEventEditException exception) {
-        var status = switch (exception.getReason()) {
-            case MATCH_NOT_FOUND, MATCH_EVENT_NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case MATCH_EVENT_FORBIDDEN -> HttpStatus.FORBIDDEN;
-            case MATCH_NOT_STARTED -> HttpStatus.CONFLICT;
-            case INVALID_MATCH_EVENT, GOAL_PLAYER_REQUIRED, PLAYER_NOT_IN_MATCH_ROSTER ->
-                    HttpStatus.BAD_REQUEST;
-        };
-        return ProblemDetail.forStatusAndDetail(status, exception.getMessage());
-    }
-
     private static MatchEventResponse response(MatchEvent event) {
         return new MatchEventResponse(
-                event.id(), event.playerId(), event.type(), event.description());
+                event.getId(), event.getPlayerId(), event.getType(), event.getDescription());
     }
 }

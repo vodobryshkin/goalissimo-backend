@@ -27,13 +27,13 @@ public final class AssignMatchRefereeUseCase implements AssignMatchRefereeInPort
      */
     @Override
     public void assign(long matchId, MatchEditor editor, int refereeId) {
-        if (!editor.organizer()) {
+        if (!editor.isOrganizer()) {
             throw new MatchRefereeException(Reason.MATCH_REFEREE_FORBIDDEN);
         }
         store.inWriteTransaction(() -> {
             long owner = store.lockMatchOwner(matchId)
                     .orElseThrow(() -> new MatchRefereeException(Reason.MATCH_NOT_FOUND));
-            if (owner != editor.userId()) {
+            if (owner != editor.getUserId()) {
                 throw new MatchRefereeException(Reason.MATCH_REFEREE_FORBIDDEN);
             }
             boolean eligible = store.findRefereeRole(refereeId)

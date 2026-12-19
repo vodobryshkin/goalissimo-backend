@@ -4,16 +4,13 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import ru.goalissimo.backend.matches.application.exception.MatchResultException;
 import ru.goalissimo.backend.matches.application.port.in.ConfirmMatchResultInPort;
 import ru.goalissimo.backend.matches.infrastructure.dto.web.MatchResultRequest;
 
@@ -30,7 +27,11 @@ public class MatchResultController {
 
     private final ConfirmMatchResultInPort results;
 
-    /** Создаёт контроллер подтверждения результата. */
+    /**
+     * Создаёт контроллер подтверждения результата.
+     *
+     * @param results сценарий фиксации результата матча
+     */
     public MatchResultController(ConfirmMatchResultInPort results) {
         this.results = results;
     }
@@ -58,19 +59,6 @@ public class MatchResultController {
     ) {
         results.confirm(
                 matchId, JwtMatchEditor.from(jwt),
-                request.firstTeamScore(), request.secondTeamScore(), request.result());
-    }
-
-    /** Преобразует ошибки подтверждения результата в HTTP-ответы. */
-    @ExceptionHandler(MatchResultException.class)
-    public ProblemDetail resultError(MatchResultException exception) {
-        var status = switch (exception.getReason()) {
-            case MATCH_NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case MATCH_RESULT_FORBIDDEN -> HttpStatus.FORBIDDEN;
-            case INVALID_MATCH_SCORE, MATCH_SCORE_OUTCOME_MISMATCH -> HttpStatus.BAD_REQUEST;
-            case MATCH_NOT_ENDED, MATCH_GOAL_TEAM_UNRESOLVED, MATCH_RESULT_SCORE_MISMATCH ->
-                    HttpStatus.CONFLICT;
-        };
-        return ProblemDetail.forStatusAndDetail(status, exception.getMessage());
+                request.getFirstTeamScore(), request.getSecondTeamScore(), request.getResult());
     }
 }

@@ -13,39 +13,52 @@ import ru.goalissimo.backend.matches.infrastructure.persistence.entity.MatchEnti
 import ru.goalissimo.backend.matches.infrastructure.persistence.repository.MatchEventRepository;
 import ru.goalissimo.backend.matches.infrastructure.persistence.repository.MatchRepository;
 
-/** Фиксирует подтверждённый результат в PostgreSQL. */
+/**
+ * Фиксирует подтверждённый результат в PostgreSQL.
+ */
 @Repository
 public class JpaMatchResultAdapter implements MatchResultOutPort {
 
     private final MatchRepository matches;
     private final MatchEventRepository events;
 
-    /** Создаёт адаптер фиксации результата. */
+    /**
+     * Создаёт адаптер фиксации результата.
+     */
     public JpaMatchResultAdapter(MatchRepository matches, MatchEventRepository events) {
         this.matches = matches;
         this.events = events;
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void inWriteTransaction(Runnable operation) {
         operation.run();
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Optional<Instant> lockMatchEnd(long matchId) {
         return matches.findForUpdate(matchId).map(MatchEntity::getEnd);
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public boolean canEdit(long matchId, MatchEditor editor) {
-        return matches.canEdit(matchId, editor.userId(), editor.organizer(), editor.referee());
+        return matches.canEdit(
+                matchId, editor.getUserId(), editor.isOrganizer(), editor.isReferee());
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public MatchGoalTotals countGoals(long matchId) {
         var goals = events.countGoals(matchId);
@@ -53,7 +66,9 @@ public class JpaMatchResultAdapter implements MatchResultOutPort {
                 goals.getFirstTeamGoals(), goals.getSecondTeamGoals(), goals.getUnresolvedGoals());
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void confirm(
             long matchId, int firstTeamScore, int secondTeamScore,
