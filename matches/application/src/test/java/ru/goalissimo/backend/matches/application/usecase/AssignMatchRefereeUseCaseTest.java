@@ -33,7 +33,7 @@ class AssignMatchRefereeUseCaseTest {
 
     @Test
     void assignsEligibleRefereeForOwner() {
-        when(store.lockMatchOwner(MATCH)).thenReturn(Optional.of(OWNER.userId()));
+        when(store.lockMatchOwner(MATCH)).thenReturn(Optional.of(OWNER.getUserId()));
         when(store.findRefereeRole(REFEREE)).thenReturn(Optional.of(true));
 
         useCase.assign(MATCH, OWNER, REFEREE);
@@ -43,7 +43,7 @@ class AssignMatchRefereeUseCaseTest {
 
     @Test
     void requiresOrganizerRoleEvenForOwner() {
-        var editor = new MatchEditor(OWNER.userId(), false, true);
+        var editor = new MatchEditor(OWNER.getUserId(), false, true);
 
         var error = catchThrowableOfType(MatchRefereeException.class, () -> useCase.assign(MATCH, editor, REFEREE));
 
@@ -70,7 +70,7 @@ class AssignMatchRefereeUseCaseTest {
 
     @Test
     void rejectsMissingProfile() {
-        when(store.lockMatchOwner(MATCH)).thenReturn(Optional.of(OWNER.userId()));
+        when(store.lockMatchOwner(MATCH)).thenReturn(Optional.of(OWNER.getUserId()));
 
         var error = catchThrowableOfType(MatchRefereeException.class, () -> useCase.assign(MATCH, OWNER, REFEREE));
 
@@ -79,7 +79,7 @@ class AssignMatchRefereeUseCaseTest {
 
     @Test
     void rejectsProfileWithoutRole() {
-        when(store.lockMatchOwner(MATCH)).thenReturn(Optional.of(OWNER.userId()));
+        when(store.lockMatchOwner(MATCH)).thenReturn(Optional.of(OWNER.getUserId()));
         when(store.findRefereeRole(REFEREE)).thenReturn(Optional.of(false));
 
         var error = catchThrowableOfType(MatchRefereeException.class, () -> useCase.assign(MATCH, OWNER, REFEREE));

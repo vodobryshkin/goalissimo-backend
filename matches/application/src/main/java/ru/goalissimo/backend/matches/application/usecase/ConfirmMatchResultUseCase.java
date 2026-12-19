@@ -8,25 +8,31 @@ import ru.goalissimo.backend.matches.application.port.in.ConfirmMatchResultInPor
 import ru.goalissimo.backend.matches.application.port.out.MatchResultOutPort;
 import ru.goalissimo.backend.matches.domain.model.MatchOutcome;
 
-/** Фиксирует итоговый счёт и исход после проверки времени матча, доступа и голов. */
+/**
+ * Фиксирует итоговый счёт и исход после проверки времени матча, доступа и голов.
+ */
 public final class ConfirmMatchResultUseCase implements ConfirmMatchResultInPort {
 
     private final MatchResultOutPort results;
     private final Clock clock;
 
-    /** Создаёт сценарий подтверждения результата. */
+    /**
+     * Создаёт сценарий подтверждения результата.
+     */
     public ConfirmMatchResultUseCase(MatchResultOutPort results, Clock clock) {
         this.results = results;
         this.clock = clock;
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void confirm(
             long matchId, MatchEditor editor, int firstTeamScore, int secondTeamScore,
             MatchOutcome outcome
     ) {
-        if (!editor.organizer() && !editor.referee()) {
+        if (!editor.isOrganizer() && !editor.isReferee()) {
             throw new MatchResultException(Reason.MATCH_RESULT_FORBIDDEN);
         }
         if (firstTeamScore < 0 || secondTeamScore < 0) {
@@ -54,11 +60,11 @@ public final class ConfirmMatchResultUseCase implements ConfirmMatchResultInPort
             throw new MatchResultException(Reason.MATCH_SCORE_OUTCOME_MISMATCH);
         }
         var goals = results.countGoals(matchId);
-        if (goals.unresolvedGoals() > 0) {
+        if (goals.getUnresolvedGoals() > 0) {
             throw new MatchResultException(Reason.MATCH_GOAL_TEAM_UNRESOLVED);
         }
-        if (goals.firstTeamGoals() != firstTeamScore
-                || goals.secondTeamGoals() != secondTeamScore) {
+        if (goals.getFirstTeamGoals() != firstTeamScore
+                || goals.getSecondTeamGoals() != secondTeamScore) {
             throw new MatchResultException(Reason.MATCH_RESULT_SCORE_MISMATCH);
         }
     }

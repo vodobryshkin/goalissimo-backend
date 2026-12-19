@@ -1,17 +1,36 @@
 package ru.goalissimo.backend.matches.application.dto;
 
 import java.util.List;
+import lombok.Data;
 
 /**
  * Страница опубликованных матчей.
- *
- * @param items матчи на странице
- * @param page номер страницы с нуля
- * @param size запрошенный размер страницы
- * @param totalElements количество подходящих матчей
- * @param totalPages количество страниц
  */
-public record MatchPage(
-        List<MatchDetails> items, int page, int size, long totalElements, int totalPages
-) {
+@Data
+public final class MatchPage {
+
+    /**
+     * Матчи на странице.
+     */
+    private final List<MatchDetails> items;
+
+    /**
+     * Номер страницы с нуля.
+     */
+    private final int page;
+
+    /**
+     * Запрошенный размер страницы.
+     */
+    private final int size;
+
+    /**
+     * Количество подходящих матчей.
+     */
+    private final long totalElements;
+
+    /**
+     * Количество страниц.
+     */
+    private final int totalPages;
 }

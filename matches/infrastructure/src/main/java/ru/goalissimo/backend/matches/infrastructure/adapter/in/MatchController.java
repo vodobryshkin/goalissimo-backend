@@ -29,10 +29,14 @@ public class MatchController {
      */
     public static final String UPCOMING_PATH = "/api/v1/matches/upcoming";
 
-    /** Путь к списку завершённых матчей с подтверждённым счётом. */
+    /**
+     * Путь к списку завершённых матчей с подтверждённым счётом.
+     */
     public static final String RESULTS_PATH = "/api/v1/matches/results";
 
-    /** Путь к карточке опубликованного матча. */
+    /**
+     * Путь к карточке опубликованного матча.
+     */
     public static final String MATCH_PATH = "/api/v1/matches/{matchId}";
 
     private final ListUpcomingMatchesInPort upcomingMatches;
@@ -130,23 +134,24 @@ public class MatchController {
 
     private static MatchPageResponse pageResponse(MatchPage result) {
         return new MatchPageResponse(
-                result.items().stream().map(MatchController::response).toList(),
-                result.page(), result.size(), result.totalElements(), result.totalPages()
+                result.getItems().stream().map(MatchController::response).toList(),
+                result.getPage(), result.getSize(), result.getTotalElements(),
+                result.getTotalPages()
         );
     }
 
     private static MatchResponse response(MatchDetails details) {
-        var match = details.match();
+        var match = details.getMatch();
         return new MatchResponse(
-                match.id(),
-                new MatchReference(match.tournamentId(), details.tournamentTitle()),
-                new MatchReference(match.firstTeamId(), details.firstTeamTitle()),
-                new MatchReference(match.secondTeamId(), details.secondTeamTitle()),
-                new MatchReference(match.stadiumId(), details.stadiumTitle()),
-                match.refereeId(),
-                match.start(),
-                match.end(),
-                details.score()
+                match.getId(),
+                new MatchReference(match.getTournamentId(), details.getTournamentTitle()),
+                new MatchReference(match.getFirstTeamId(), details.getFirstTeamTitle()),
+                new MatchReference(match.getSecondTeamId(), details.getSecondTeamTitle()),
+                new MatchReference(match.getStadiumId(), details.getStadiumTitle()),
+                match.getRefereeId(),
+                match.getStart(),
+                match.getEnd(),
+                details.getScore()
         );
     }
 }

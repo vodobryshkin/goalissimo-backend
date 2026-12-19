@@ -1,15 +1,41 @@
 package ru.goalissimo.backend.matches.domain.model;
 
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import lombok.ToString;
+
 /**
  * Зарегистрированное событие матча.
- *
- * @param id идентификатор события
- * @param matchId идентификатор матча
- * @param playerId идентификатор игрока или null
- * @param type тип события
- * @param description описание события
  */
-public record MatchEvent(
-        long id, long matchId, Long playerId, MatchEventType type, String description
-) {
+@Getter
+@EqualsAndHashCode
+@ToString
+@RequiredArgsConstructor
+public final class MatchEvent {
+
+    /**
+     * Идентификатор события.
+     */
+    private final long id;
+
+    /**
+     * Идентификатор матча.
+     */
+    private final long matchId;
+
+    /**
+     * Идентификатор игрока или null.
+     */
+    private final Long playerId;
+
+    /**
+     * Тип события.
+     */
+    private final MatchEventType type;
+
+    /**
+     * Описание события.
+     */
+    private final String description;
 }

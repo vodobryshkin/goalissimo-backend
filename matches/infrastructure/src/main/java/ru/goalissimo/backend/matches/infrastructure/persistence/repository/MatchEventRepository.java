@@ -31,10 +31,14 @@ public interface MatchEventRepository extends JpaRepository<MatchEventEntity, Lo
     @EntityGraph(attributePaths = "player")
     Optional<MatchEventEntity> findByMatchIdAndId(long matchId, long eventId);
 
-    /** Удаляет событие только из указанного матча. */
+    /**
+     * Удаляет событие только из указанного матча.
+     */
     long deleteByMatchIdAndId(long matchId, long eventId);
 
-    /** Ищет игрока в подтверждённом составе одной из команд матча. */
+    /**
+     * Ищет игрока в подтверждённом составе одной из команд матча.
+     */
     @Query(value =
             """
             SELECT EXISTS (
@@ -46,7 +50,9 @@ public interface MatchEventRepository extends JpaRepository<MatchEventEntity, Lo
             """, nativeQuery = true)
     boolean isRosterPlayer(long matchId, long playerId);
 
-    /** Считает голы по составам команд матча. Автогол засчитывается сопернику. */
+    /**
+     * Считает голы по составам команд матча. Автогол засчитывается сопернику.
+     */
     @Query(value =
             """
             WITH goals AS (
@@ -74,16 +80,24 @@ public interface MatchEventRepository extends JpaRepository<MatchEventEntity, Lo
             """, nativeQuery = true)
     GoalCounts countGoals(long matchId);
 
-    /** Результат SQL-подсчёта голов. */
+    /**
+     * Результат SQL-подсчёта голов.
+     */
     interface GoalCounts {
 
-        /** Возвращает число голов первой команды. */
+        /**
+         * Возвращает число голов первой команды.
+         */
         long getFirstTeamGoals();
 
-        /** Возвращает число голов второй команды. */
+        /**
+         * Возвращает число голов второй команды.
+         */
         long getSecondTeamGoals();
 
-        /** Возвращает число голов без однозначной команды. */
+        /**
+         * Возвращает число голов без однозначной команды.
+         */
         long getUnresolvedGoals();
     }
 }
