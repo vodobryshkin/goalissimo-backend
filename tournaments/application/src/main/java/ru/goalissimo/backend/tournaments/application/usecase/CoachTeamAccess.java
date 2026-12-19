@@ -13,8 +13,8 @@ final class CoachTeamAccess {
         this.teams = teams;
     }
 
-    TeamDetails lock(long userId, long teamId) {
-        var team = teams.lockTeam(teamId)
+    TeamDetails requireCoach(long userId, long teamId, boolean forUpdate) {
+        var team = teams.findTeam(teamId, forUpdate)
                 .orElseThrow(() -> new TeamManagementException(Reason.TEAM_NOT_FOUND));
         if (!teams.isConfirmedCoach(teamId, userId)) {
             throw new TeamManagementException(Reason.TEAM_COACH_REQUIRED);

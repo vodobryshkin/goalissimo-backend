@@ -16,7 +16,6 @@ import ru.goalissimo.backend.users.application.port.out.RoleApplicationOutPort;
 import ru.goalissimo.backend.users.application.port.out.UserRegisterOutPort;
 import ru.goalissimo.backend.users.application.port.out.UserSessionOutPort;
 import ru.goalissimo.backend.users.application.usecase.ListPlayersUseCase;
-import ru.goalissimo.backend.users.application.usecase.RoleApplicationUseCase;
 import ru.goalissimo.backend.users.application.usecase.UserLoginUseCase;
 import ru.goalissimo.backend.users.application.usecase.UserRegisterUseCase;
 import ru.goalissimo.backend.users.application.usecase.UserSessionUseCase;
@@ -101,6 +100,6 @@ public class UserConfiguration {
      */
     @Bean
     public RoleApplicationInPort roleApplicationInPort(RoleApplicationOutPort store) {
-        return new RoleApplicationUseCase(store);
+        return new TransactionalRoleApplications(store);
     }
 }

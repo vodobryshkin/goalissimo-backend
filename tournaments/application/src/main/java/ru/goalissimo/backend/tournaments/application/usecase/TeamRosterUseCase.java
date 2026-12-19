@@ -30,7 +30,7 @@ public final class TeamRosterUseCase implements TeamRosterInPort {
      */
     @Override
     public TeamRosterResult get(long userId, long teamId) {
-        return result(access.lock(userId, teamId));
+        return result(access.requireCoach(userId, teamId, false));
     }
 
     /**
@@ -38,7 +38,7 @@ public final class TeamRosterUseCase implements TeamRosterInPort {
      */
     @Override
     public TeamRosterResult add(long userId, long teamId, long playerId) {
-        var team = access.lock(userId, teamId);
+        var team = access.requireCoach(userId, teamId, true);
         if (!teams.playerExists(playerId)) {
             throw new TeamManagementException(Reason.PLAYER_NOT_FOUND);
         }
@@ -51,7 +51,7 @@ public final class TeamRosterUseCase implements TeamRosterInPort {
      */
     @Override
     public TeamRosterResult remove(long userId, long teamId, long playerId) {
-        var team = access.lock(userId, teamId);
+        var team = access.requireCoach(userId, teamId, true);
         teams.removePlayer(teamId, playerId);
         return result(team);
     }

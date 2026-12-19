@@ -1,8 +1,18 @@
 spring:
   application:
     name: goalissimo
+  datasource:
+    url: ${DB_WRITE_URL:jdbc:postgresql://localhost:${DB_PORT:5432}/${DB_NAME:goalissimo}}
+    username: ${DB_USER:goalissimo}
+    password: ${DB_PASSWORD}
+  docker:
+    compose:
+      enabled: false
 
 goalissimo:
+  database:
+    mode: ${DB_MODE:single}
+    read-url: ${DB_READ_URL}
   security:
     jwt:
       secret: ${GOALISSIMO_JWT_SECRET}

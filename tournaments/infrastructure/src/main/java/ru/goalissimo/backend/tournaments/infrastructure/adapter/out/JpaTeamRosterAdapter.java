@@ -24,11 +24,12 @@ public class JpaTeamRosterAdapter implements TeamRosterOutPort {
     }
 
     /**
-     * Блокирует изменения состава по строке команды до завершения транзакции.
+     * Загружает команду. При изменении состава блокирует её строку до завершения транзакции.
      */
     @Override
-    public Optional<TeamDetails> lockTeam(long teamId) {
-        return teams.lockRoster(teamId).map(team -> new TeamDetails(
+    public Optional<TeamDetails> findTeam(long teamId, boolean forUpdate) {
+        var teamResult = forUpdate ? teams.lockRoster(teamId) : teams.findById(teamId);
+        return teamResult.map(team -> new TeamDetails(
                 team.getId(), team.getTitle(), team.getDescription(), team.getLogoLink()));
     }
 

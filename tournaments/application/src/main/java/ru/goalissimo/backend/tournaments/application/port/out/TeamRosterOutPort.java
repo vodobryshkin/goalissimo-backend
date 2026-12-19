@@ -11,12 +11,13 @@ import ru.goalissimo.backend.tournaments.application.dto.TeamPlayer;
 public interface TeamRosterOutPort {
 
     /**
-     * Возвращает сведения о команде и блокирует её до конца операции с составом.
+     * Возвращает сведения о команде для чтения или изменения состава.
      *
      * @param teamId идентификатор команды
+     * @param forUpdate нужна ли блокировка команды до завершения команды записи
      * @return команда или пустой результат при её отсутствии
      */
-    Optional<TeamDetails> lockTeam(long teamId);
+    Optional<TeamDetails> findTeam(long teamId, boolean forUpdate);
 
     /**
      * Проверяет подтверждённую связь тренера с командой.
