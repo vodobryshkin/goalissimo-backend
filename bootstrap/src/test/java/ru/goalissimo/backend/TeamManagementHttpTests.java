@@ -69,6 +69,74 @@ class TeamManagementHttpTests {
     }
 
     @Test
+    void searches_by_title_before_paginating_the_team_catalog() throws Exception {
+        // Arrange
+        String title = "Каталог Бета";
+        String logo = "https://example.org/catalog-beta.png";
+        final long matchingTeam = jdbc.sql("INSERT INTO teams (title, logo_link) VALUES (:title, :logo) RETURNING team_id")
+                .param("title", title).param("logo", logo).query(Long.class).single();
+        team("Каталог Альфа");
+        team("00 Вне выборки");
+        String auth = bearer(user("catalog-reader"), UserRole.ROLE_USER);
+
+        // Act
+        var result = mvc.perform(MockMvcRequestBuilders.get(TEAMS).header(HttpHeaders.AUTHORIZATION, auth)
+                .param("query", "  кАТАЛОГ  ").param("page", "1").param("size", "1"));
+
+        // Assert
+        assertThat(result.andReturn().getResponse().getStatus()).isEqualTo(200);
+        result.andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(matchingTeam))
+                .andExpect(jsonPath("$.items[0].title").value(title))
+                .andExpect(jsonPath("$.items[0].logoLink").value(logo))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(2));
+    }
+
+    @Test
+    void returns_an_empty_catalog_page_when_no_team_matches() throws Exception {
+        String auth = bearer(user("catalog-coach"), UserRole.ROLE_COACH);
+
+        var result = mvc.perform(MockMvcRequestBuilders.get(TEAMS)
+                .header(HttpHeaders.AUTHORIZATION, auth).param("query", "Каталог без совпадений"));
+
+        assertThat(result.andReturn().getResponse().getStatus()).isEqualTo(200);
+        result.andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void lists_teams_without_a_search_query() throws Exception {
+        team("Команда без логотипа");
+        String auth = bearer(user("catalog-viewer"), UserRole.ROLE_USER);
+
+        var result = mvc.perform(MockMvcRequestBuilders.get(TEAMS).header(HttpHeaders.AUTHORIZATION, auth));
+
+        assertThat(result.andReturn().getResponse().getStatus()).isEqualTo(200);
+        result.andExpect(jsonPath("$.items").isNotEmpty())
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20));
+    }
+
+    @Test
+    void requires_authentication_and_valid_catalog_pagination() throws Exception {
+        String auth = bearer(user("catalog-pagination"), UserRole.ROLE_USER);
+
+        var guest = mvc.perform(MockMvcRequestBuilders.get(TEAMS));
+        var invalidSize = mvc.perform(MockMvcRequestBuilders.get(TEAMS)
+                .header(HttpHeaders.AUTHORIZATION, auth).param("size", "101"));
+        var invalidOffset = mvc.perform(MockMvcRequestBuilders.get(TEAMS)
+                .header(HttpHeaders.AUTHORIZATION, auth).param("page", "2147483647"));
+
+        guest.andExpect(status().isUnauthorized());
+        invalidSize.andExpect(status().isBadRequest()).andExpect(jsonPath(ERROR_DETAIL).value("INVALID_TEAM_REQUEST"));
+        assertThat(invalidOffset.andReturn().getResponse().getStatus()).isEqualTo(400);
+    }
+
+    @Test
     void creates_a_team_and_confirms_the_pending_coach_once() throws Exception {
         // Arrange
         String auth = bearer(organizer("setup-organizer"), UserRole.ROLE_ORGANIZER);
