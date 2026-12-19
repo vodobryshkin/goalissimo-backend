@@ -21,4 +21,11 @@ public interface ImageStore {
      * @return байты изображения
      */
     byte[] read(String key);
+
+    /**
+     * По возможности удаляет версию, которая уже снята с публикации.
+     *
+     * @param key прежний ключ
+     */
+    void discard(String key);
 }

@@ -5,6 +5,10 @@ import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import ru.goalissimo.backend.users.application.port.in.ImageOperations;
+import ru.goalissimo.backend.users.application.port.out.ImageLinks;
+import ru.goalissimo.backend.users.application.port.out.ImageStore;
+import ru.goalissimo.backend.users.application.usecase.ImageService;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
@@ -13,6 +17,11 @@ import software.amazon.awssdk.services.s3.S3Client;
 
 @Configuration(proxyBeanMethods = false)
 class ImageStorageConfiguration {
+
+    @Bean
+    ImageOperations imageOperations(ImageLinks links, ImageStore store) {
+        return new ImageService(links, store);
+    }
 
     @Bean
     S3Client imageClient(

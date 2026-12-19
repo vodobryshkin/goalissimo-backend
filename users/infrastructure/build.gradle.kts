@@ -222,6 +222,41 @@ tasks.named("smartDocOpenApi") {
         meResponses["403"] = mapOf("description" to "Требуется базовая роль")
         me["security"] = listOf(mapOf("bearerAuth" to emptyList<String>()))
 
+        fun imageResource(path: String) {
+            val binary = mapOf("type" to "string", "format" to "binary")
+            val location = mapOf("Location" to mapOf("schema" to mapOf("type" to "string", "format" to "uri-reference")))
+            for (method in listOf("get", "put")) {
+                @Suppress("UNCHECKED_CAST")
+                val operation = (paths[path] as Map<*, *>)[method] as MutableMap<String, Any>
+                operation["security"] = listOf(mapOf("bearerAuth" to emptyList<String>()))
+                val errors = mapOf(
+                    "401" to mapOf("description" to "Требуется действительный JWT"),
+                    "403" to mapOf("description" to "Нет доступа к изображению владельца"),
+                    "404" to problemResponse("Владелец или изображение отсутствует"),
+                    "503" to problemResponse("Недоступен бакет или не удалось прочитать либо сохранить ссылку")
+                )
+                if (method == "get") {
+                    operation["responses"] = errors + mapOf(
+                        "200" to mapOf("description" to "Исходные байты", "content" to
+                            listOf("image/png", "image/jpeg").associateWith { mapOf("schema" to binary) }),
+                        "307" to mapOf("description" to "Ранее сохранённая ссылка", "headers" to location)
+                    )
+                } else {
+                    val file = binary + ("description" to "PNG или JPEG, до 1 МиБ и 4 194 304 пикселей")
+                    val form = mapOf("type" to "object", "required" to listOf("file"), "properties" to mapOf("file" to file))
+                    operation["requestBody"] = mapOf("required" to true, "content" to
+                        mapOf("multipart/form-data" to mapOf("schema" to form)))
+                    operation["responses"] = errors + mapOf(
+                        "204" to mapOf("description" to "Изображение сохранено", "headers" to location),
+                        "400" to problemResponse("Файл отсутствует или пуст"),
+                        "413" to mapOf("description" to "Превышен лимит байтов или пикселей"),
+                        "415" to mapOf("description" to "Требуется multipart с изображением PNG или JPEG")
+                    )
+                }
+            }
+        }
+        imageResource("/api/v1/auth/me/avatar")
+
         val roleApplications = "/api/v1/users/role-applications"
         val roleApplicationErrors = mapOf(
             "400" to "Некорректный запрос",
