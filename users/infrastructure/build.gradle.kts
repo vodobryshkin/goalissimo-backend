@@ -10,6 +10,12 @@ plugins {
 val mapstructVersion = "1.6.3"
 
 dependencies {
+    implementation(platform("software.amazon.awssdk:bom:2.61.4"))
+    implementation("software.amazon.awssdk:s3") {
+        exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
+        exclude(group = "software.amazon.awssdk", module = "apache5-client")
+    }
+    implementation("software.amazon.awssdk:url-connection-client")
     implementation(project(":middleware"))
 
     implementation(project(":users-domain"))
