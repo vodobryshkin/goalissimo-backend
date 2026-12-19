@@ -14,3 +14,9 @@ services:
 
 volumes:
   images:
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${IMAGES_SUBNET:-192.168.186.0/28}
