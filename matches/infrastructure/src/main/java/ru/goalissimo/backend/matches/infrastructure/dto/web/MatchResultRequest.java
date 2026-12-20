@@ -4,20 +4,34 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
+import lombok.Data;
 import ru.goalissimo.backend.matches.domain.model.MatchOutcome;
 
 /**
  * Итоговый результат матча.
- *
- * @param firstTeamScore число голов первой команды с учётом автоголов
- * @param secondTeamScore число голов второй команды с учётом автоголов
- * @param result исход матча, согласованный с игровым счётом
  */
-public record MatchResultRequest(
-        @NotNull @PositiveOrZero Integer firstTeamScore,
-        @NotNull @PositiveOrZero Integer secondTeamScore,
-        @NotNull MatchOutcome result
-) {
+@Data
+public final class MatchResultRequest {
+
+    /**
+     * Число голов первой команды с учётом автоголов.
+     */
+    @NotNull
+    @PositiveOrZero
+    private final Integer firstTeamScore;
+
+    /**
+     * Число голов второй команды с учётом автоголов.
+     */
+    @NotNull
+    @PositiveOrZero
+    private final Integer secondTeamScore;
+
+    /**
+     * Исход матча, согласованный с игровым счётом.
+     */
+    @NotNull
+    private final MatchOutcome result;
 
     /**
      * Принимает исход по имени enum, исключая выбор по числовому порядку.

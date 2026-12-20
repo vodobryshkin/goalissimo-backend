@@ -1,11 +1,31 @@
 package ru.goalissimo.backend.matches.domain.model;
 
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import lombok.ToString;
+
 /**
  * Голы матча с учётом команды, в пользу которой засчитано событие.
- *
- * @param firstTeamGoals голы в пользу первой команды
- * @param secondTeamGoals голы в пользу второй команды
- * @param unresolvedGoals голы, для которых нельзя однозначно определить команду
  */
-public record MatchGoalTotals(long firstTeamGoals, long secondTeamGoals, long unresolvedGoals) {
+@Getter
+@EqualsAndHashCode
+@ToString
+@RequiredArgsConstructor
+public final class MatchGoalTotals {
+
+    /**
+     * Голы в пользу первой команды.
+     */
+    private final long firstTeamGoals;
+
+    /**
+     * Голы в пользу второй команды.
+     */
+    private final long secondTeamGoals;
+
+    /**
+     * Голы, для которых нельзя однозначно определить команду.
+     */
+    private final long unresolvedGoals;
 }

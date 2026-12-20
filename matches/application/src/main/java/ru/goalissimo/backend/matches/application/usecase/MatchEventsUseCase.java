@@ -31,7 +31,9 @@ public final class MatchEventsUseCase implements MatchEventsInPort {
         this.clock = clock;
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Optional<List<MatchEvent>> list(long matchId) {
         var matchEvents = events.findAll(matchId);
@@ -41,28 +43,35 @@ public final class MatchEventsUseCase implements MatchEventsInPort {
         return Optional.of(matchEvents);
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Optional<MatchEvent> get(long matchId, long eventId) {
         return events.findById(matchId, eventId);
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public MatchEvent create(long matchId, MatchEditor editor, MatchEventChanges changes) {
         return events.inWriteTransaction(() -> {
             checkEditing(matchId, editor);
-            if (changes.type() == null || changes.description() == null) {
+            if (changes.getType() == null || changes.getDescription() == null) {
                 throw new MatchEventEditException(Reason.INVALID_MATCH_EVENT);
             }
             validateFields(
-                    matchId, changes.type(), changes.playerId(), changes.description(), true);
+                    matchId, changes.getType(), changes.getPlayerId(), changes.getDescription(),
+                    true);
             return events.create(
-                    matchId, changes.playerId(), changes.type(), changes.description());
+                    matchId, changes.getPlayerId(), changes.getType(), changes.getDescription());
         });
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public MatchEvent update(
             long matchId, long eventId, MatchEditor editor, MatchEventChanges changes
@@ -71,20 +80,23 @@ public final class MatchEventsUseCase implements MatchEventsInPort {
             checkEditing(matchId, editor);
             var event = events.findById(matchId, eventId)
                     .orElseThrow(() -> new MatchEventEditException(Reason.MATCH_EVENT_NOT_FOUND));
-            if (!changes.playerSpecified() && changes.type() == null
-                    && changes.description() == null) {
+            if (!changes.isPlayerSpecified() && changes.getType() == null
+                    && changes.getDescription() == null) {
                 throw new MatchEventEditException(Reason.INVALID_MATCH_EVENT);
             }
-            Long playerId = changes.playerSpecified() ? changes.playerId() : event.playerId();
-            var type = changes.type() == null ? event.type() : changes.type();
-            String description = changes.description() == null
-                    ? event.description() : changes.description();
-            validateFields(matchId, type, playerId, description, changes.playerSpecified());
+            Long playerId = changes.isPlayerSpecified()
+                    ? changes.getPlayerId() : event.getPlayerId();
+            var type = changes.getType() == null ? event.getType() : changes.getType();
+            String description = changes.getDescription() == null
+                    ? event.getDescription() : changes.getDescription();
+            validateFields(matchId, type, playerId, description, changes.isPlayerSpecified());
             return events.update(new MatchEvent(eventId, matchId, playerId, type, description));
         });
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void delete(long matchId, long eventId, MatchEditor editor) {
         events.inWriteTransaction(() -> {
@@ -97,7 +109,7 @@ public final class MatchEventsUseCase implements MatchEventsInPort {
     }
 
     private void checkEditing(long matchId, MatchEditor editor) {
-        if (!editor.organizer() && !editor.referee()) {
+        if (!editor.isOrganizer() && !editor.isReferee()) {
             throw new MatchEventEditException(Reason.MATCH_EVENT_FORBIDDEN);
         }
         var start = events.lockMatchStart(matchId)

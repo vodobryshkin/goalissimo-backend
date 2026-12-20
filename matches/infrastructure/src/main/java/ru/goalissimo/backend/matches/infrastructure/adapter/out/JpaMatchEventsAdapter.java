@@ -42,14 +42,18 @@ public class JpaMatchEventsAdapter implements MatchEventsOutPort {
         this.entityManager = entityManager;
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     @Transactional(readOnly = true)
     public boolean matchExists(long matchId) {
         return matches.existsById(matchId);
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     @Transactional(readOnly = true)
     public List<MatchEvent> findAll(long matchId) {
@@ -57,39 +61,52 @@ public class JpaMatchEventsAdapter implements MatchEventsOutPort {
                 .map(entity -> event(matchId, entity)).toList();
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     @Transactional(readOnly = true)
     public Optional<MatchEvent> findById(long matchId, long eventId) {
         return events.findByMatchIdAndId(matchId, eventId).map(entity -> event(matchId, entity));
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     @Transactional
     public <T> T inWriteTransaction(Supplier<T> operation) {
         return operation.get();
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Optional<Instant> lockMatchStart(long matchId) {
         return matches.findForUpdate(matchId).map(MatchEntity::getStart);
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public boolean canEdit(long matchId, MatchEditor editor) {
-        return matches.canEdit(matchId, editor.userId(), editor.organizer(), editor.referee());
+        return matches.canEdit(
+                matchId, editor.getUserId(), editor.isOrganizer(), editor.isReferee());
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public boolean isRosterPlayer(long matchId, long playerId) {
         return events.isRosterPlayer(matchId, playerId);
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public MatchEvent create(long matchId, Long playerId, MatchEventType type, String description) {
         var entity = MatchEventEntity.create(
@@ -97,15 +114,19 @@ public class JpaMatchEventsAdapter implements MatchEventsOutPort {
         return event(matchId, events.save(entity));
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public MatchEvent update(MatchEvent event) {
-        var entity = events.getReferenceById(event.id());
-        entity.update(player(event.playerId()), event.type(), event.description());
+        var entity = events.getReferenceById(event.getId());
+        entity.update(player(event.getPlayerId()), event.getType(), event.getDescription());
         return event;
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public long delete(long matchId, long eventId) {
         return events.deleteByMatchIdAndId(matchId, eventId);
