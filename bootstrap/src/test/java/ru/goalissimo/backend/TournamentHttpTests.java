@@ -1,7 +1,6 @@
 package ru.goalissimo.backend;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -21,6 +20,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -37,6 +37,9 @@ import tools.jackson.databind.ObjectMapper;
 class TournamentHttpTests {
 
     private static final String PATH = "/api/v1/tournaments";
+    private static final String PAGE = "page";
+    private static final String SIZE = "size";
+    private static final String FIRST_ITEM_ID = "$.items[0].id";
     private static final String CUP =
             """
             {"title":"Кубок", "playersPerTeam":7, "plannedTeamCount":16, "format":"CUP"}
@@ -175,6 +178,79 @@ class TournamentHttpTests {
         assertThat(response.getStatus()).isEqualTo(403);
     }
 
+    @Test
+    void lists_tournaments_of_all_organizers_in_stable_order_with_pagination() throws Exception {
+        long firstOwner = organizer(user("catalog-first-owner"));
+        long otherOwner = organizer(user("catalog-other-owner"));
+        long earlier = catalogTournament(firstOwner, "2099-12-01");
+        long second = catalogTournament(firstOwner, "2100-04-10");
+        long first = catalogTournament(otherOwner, "2100-04-10");
+        long undated = catalogTournament(otherOwner, null);
+        int datedCount = jdbc.sql("SELECT count(start_date) FROM tournaments")
+                .query(Integer.class).single();
+        long total = jdbc.sql("SELECT count(*) FROM tournaments").query(Long.class).single();
+        String auth = bearer(user("catalog-reader"), UserRole.ROLE_USER);
+
+        var defaults = mvc.perform(catalogRequest().header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(status().isOk());
+        assertThat(defaults.andReturn().getResponse().getContentType()).isEqualTo(MediaType.APPLICATION_JSON_VALUE);
+        defaults
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath(FIRST_ITEM_ID).value(first))
+                .andExpect(jsonPath("$.items[0].title").value("Кубок для каталога"))
+                .andExpect(jsonPath("$.items[0].description").value("Тестовый турнир"))
+                .andExpect(jsonPath("$.items[0].format").value("CUP"))
+                .andExpect(jsonPath("$.items[0].playersPerTeam").value(5))
+                .andExpect(jsonPath("$.items[0].plannedTeamCount").value(4))
+                .andExpect(jsonPath("$.items[0].startDate").value("2100-04-10"))
+                .andExpect(jsonPath("$.items[1].id").value(second));
+        mvc.perform(catalogRequest().header(HttpHeaders.AUTHORIZATION, auth).param(SIZE, "2").param(PAGE, "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.totalElements").value(total))
+                .andExpect(jsonPath("$.totalPages").value((total + 1) / 2))
+                .andExpect(jsonPath(FIRST_ITEM_ID).value(earlier));
+        mvc.perform(catalogRequest().header(HttpHeaders.AUTHORIZATION, auth).param(SIZE, "1")
+                        .param(PAGE, String.valueOf(datedCount)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(FIRST_ITEM_ID).value(undated))
+                .andExpect(jsonPath("$.items[0].startDate").doesNotExist());
+        mvc.perform(catalogRequest().header(HttpHeaders.AUTHORIZATION, auth).param(SIZE, "1")
+                        .param(PAGE, String.valueOf(total)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.totalElements").value(total));
+    }
+
+    @Test
+    void requires_an_access_token_to_list_tournaments() throws Exception {
+        var response = mvc.perform(catalogRequest()).andExpect(status().isUnauthorized()).andReturn().getResponse();
+        assertThat(response.getHeader(HttpHeaders.WWW_AUTHENTICATE)).startsWith("Bearer");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1, 20", "2147483647, 2", "0, 0", "0, 101"})
+    void rejects_invalid_catalog_pagination(String page, String size) throws Exception {
+        String auth = bearer(user("catalog-invalid-" + page + "-" + size), UserRole.ROLE_USER);
+        var response = mvc.perform(catalogRequest().header(HttpHeaders.AUTHORIZATION, auth)
+                        .param(PAGE, page).param(SIZE, size))
+                .andReturn().getResponse();
+        assertThat(response.getStatus()).isEqualTo(400);
+    }
+
+    private long catalogTournament(long owner, String date) {
+        return jdbc.sql(
+                """
+                INSERT INTO tournaments
+                    (organizer_id, title, description, tournament_type,
+                     players_per_team, planned_team_count, start_date)
+                VALUES (:owner, 'Кубок для каталога', 'Тестовый турнир', 'CUP', 5, 4, CAST(:date AS date))
+                RETURNING tournament_id
+                """).param("owner", owner).param("date", date).query(Long.class).single();
+    }
+
     private long savedCount(long organizerId) {
         return jdbc.sql("SELECT count(*) FROM tournaments WHERE organizer_id = :id")
                 .param("id", organizerId).query(Long.class).single();
@@ -195,6 +271,10 @@ class TournamentHttpTests {
     }
 
     private MockHttpServletRequestBuilder request(String body) {
-        return post(PATH).contentType(MediaType.APPLICATION_JSON).content(body);
+        return MockMvcRequestBuilders.post(PATH).contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private MockHttpServletRequestBuilder catalogRequest() {
+        return MockMvcRequestBuilders.get(PATH);
     }
 }
