@@ -20,6 +20,14 @@ public interface TournamentRepository extends JpaRepository<TournamentEntity, Lo
      */
     String TOURNAMENT_ID_PARAM = "tournamentId";
 
+    /** Читает все турниры с устойчивым порядком и пагинацией в базе. */
+    @Query(value =
+            """
+            SELECT t.* FROM tournaments t
+            ORDER BY t.start_date DESC NULLS LAST, t.tournament_id DESC
+            """, countQuery = "SELECT COUNT(*) FROM tournaments", nativeQuery = true)
+    Page<TournamentEntity> findCatalog(Pageable pageable);
+
     /** Общий отбор турниров пользователя для выборки страницы и подсчёта её размера. */
     String MY_TOURNAMENTS =
             """

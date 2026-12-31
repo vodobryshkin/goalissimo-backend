@@ -747,13 +747,15 @@ tasks.named("smartDocOpenApi") {
         @Suppress("UNCHECKED_CAST")
         val playerList = (paths["/api/v1/players"] as Map<*, *>)["get"] as MutableMap<String, Any>
         @Suppress("UNCHECKED_CAST")
+        val tournamentCatalog = (paths["/api/v1/tournaments"] as Map<*, *>)["get"] as MutableMap<String, Any>
+        @Suppress("UNCHECKED_CAST")
         val myTournaments = (paths["/api/v1/tournaments/mine"] as Map<*, *>)["get"] as MutableMap<String, Any>
         val pageParameters = mapOf(
             "query" to mapOf("type" to "string"),
             "page" to mapOf("type" to "integer", "format" to "int32", "minimum" to 0, "default" to 0),
             "size" to mapOf("type" to "integer", "format" to "int32", "minimum" to 1, "maximum" to 100, "default" to 20)
         )
-        listOf(upcoming, teamList, playerList, myTournaments).forEach { operation ->
+        listOf(upcoming, teamList, playerList, tournamentCatalog, myTournaments).forEach { operation ->
             operation["security"] = listOf(mapOf("bearerAuth" to emptyList<String>()))
             (operation["parameters"] as List<*>).forEach { parameter ->
                 @Suppress("UNCHECKED_CAST")
@@ -833,6 +835,22 @@ tasks.named("smartDocOpenApi") {
         model(myTournamentItem)["id"] = positiveId
         model(myTournamentItem)["format"] = format
         model(myTournamentItem)["startDate"] = mapOf("type" to listOf("string", "null"), "format" to "date")
+
+        @Suppress("UNCHECKED_CAST")
+        val catalogResponses = tournamentCatalog["responses"] as MutableMap<String, Any>
+        listOf("400", "401").forEach { catalogResponses[it] = upcomingResponses.getValue(it) }
+        @Suppress("UNCHECKED_CAST")
+        val catalogSuccess = catalogResponses.getValue("200") as MutableMap<String, Any>
+        catalogSuccess["description"] = "Страница общего каталога турниров. Для пустой страницы items содержит []."
+        useJsonContent(catalogSuccess)
+        val catalogMedia = media(catalogSuccess)
+        catalogMedia.remove("examples")
+        val catalogPage = describePage(catalogMedia["schema"] as Map<*, *>)
+        val catalogItem = (catalogPage["items"] as Map<*, *>)["items"] as Map<*, *>
+        val catalogFields = model(catalogItem)
+        catalogFields.keys.toList().forEach { field -> catalogFields[field] = tournamentResult.getValue(field) }
+        catalogFields["id"] = positiveId
+        definition(catalogItem)["required"] = listOf("id", "title", "format", "playersPerTeam", "plannedTeamCount")
 
         @Suppress("UNCHECKED_CAST")
         val playerListResponses = playerList["responses"] as MutableMap<String, Any>
