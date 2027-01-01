@@ -1,13 +1,17 @@
 package ru.goalissimo.backend.matches.infrastructure.adapter.out;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.repository.query.EscapeCharacter;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import ru.goalissimo.backend.matches.application.dto.MatchDetails;
+import ru.goalissimo.backend.matches.application.dto.MatchEditor;
 import ru.goalissimo.backend.matches.application.dto.MatchPage;
 import ru.goalissimo.backend.matches.application.port.out.FindUpcomingMatchesOutPort;
 import ru.goalissimo.backend.matches.application.port.out.ReadMatchCatalogOutPort;
@@ -48,6 +52,24 @@ public class JpaMatchReadAdapter implements FindUpcomingMatchesOutPort, ReadMatc
         var matchesPage = matches.findResults(
                 endedBy, titlePattern(query), PageRequest.of(page, size));
         return matchPage(matchesPage, true);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @implNote Читает назначения и страницу в одном снимке на основном узле.
+     */
+    @Override
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    public MatchPage findPendingResults(
+            Instant endedBy, MatchEditor editor, String query, int page, int size
+    ) {
+        var pageable = PageRequest.of(page, size);
+        var ids = matches.findPendingResultIds(endedBy, titlePattern(query), editor.getUserId(),
+                editor.isOrganizer(), editor.isReferee(), pageable);
+        List<MatchEntity> entities = ids.hasContent()
+                ? matches.findDetailsByIds(ids.getContent()) : List.of();
+        return matchPage(new PageImpl<>(entities, pageable, ids.getTotalElements()), false);
     }
 
     /** {@inheritDoc} */

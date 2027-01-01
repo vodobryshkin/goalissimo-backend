@@ -922,6 +922,23 @@ tasks.named("smartDocOpenApi") {
             )))
         ))
 
+        @Suppress("UNCHECKED_CAST")
+        val pendingResults = (paths["/api/v1/matches/pending-results"] as Map<*, *>)["get"] as MutableMap<String, Any>
+        pendingResults["security"] = results.getValue("security")
+        pendingResults["parameters"] = results.getValue("parameters")
+        @Suppress("UNCHECKED_CAST")
+        val pendingResponses = pendingResults["responses"] as MutableMap<String, Any>
+        pendingResponses["400"] = resultsResponses.getValue("400")
+        pendingResponses["401"] = mapOf("description" to "Требуется действительный JWT")
+        pendingResponses["403"] = mapOf("description" to "Требуется роль организатора или судьи")
+        @Suppress("UNCHECKED_CAST")
+        val pendingSuccess = pendingResponses.getValue("200") as MutableMap<String, Any>
+        pendingSuccess["description"] = "Страница доступных завершённых матчей без подтверждённого счёта."
+        useJsonContent(pendingSuccess)
+        val pendingMedia = media(pendingSuccess)
+        pendingMedia.remove("examples")
+        pendingMedia["schema"] = upcomingPage
+
         fun itemOperation(
             path: String,
             description: String,

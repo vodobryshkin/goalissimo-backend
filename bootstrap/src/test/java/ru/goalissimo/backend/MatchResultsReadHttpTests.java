@@ -36,10 +36,12 @@ import ru.goalissimo.backend.users.infrastructure.adapter.out.JwtAccessTokenIssu
 class MatchResultsReadHttpTests {
 
     private static final String RESULTS_PATH = "/api/v1/matches/results";
+    private static final String PENDING_PATH = "/api/v1/matches/pending-results";
     private static final String UPCOMING_PATH = "/api/v1/matches/upcoming";
     private static final String DETAIL_PATH = "/api/v1/matches/{matchId}";
     private static final String FIRST_ID = "$.items[0].id";
     private static final String TOTAL_COUNT = "$.totalElements";
+    private static final String SIZE_PARAM = "size";
 
     @Container
     @ServiceConnection
@@ -151,10 +153,66 @@ class MatchResultsReadHttpTests {
         int anonymous = mvc.perform(get(RESULTS_PATH)).andReturn().getResponse().getStatus();
         long user = fixtures.user("completed-catalog-viewer");
         var request = get(RESULTS_PATH).header(HttpHeaders.AUTHORIZATION, bearer(user, UserRole.ROLE_PLAYER));
-        int invalid = mvc.perform(request.param("page", "2147483647").param("size", "20"))
+        int invalid = mvc.perform(request.param("page", "2147483647").param(SIZE_PARAM, "20"))
                 .andReturn().getResponse().getStatus();
 
         assertThat(List.of(anonymous, invalid)).containsExactly(401, 400);
+    }
+
+    @Test
+    void restricts_pending_results_by_role_and_validates_pagination() throws Exception {
+        long user = fixtures.user("pending-catalog-viewer");
+        String player = bearer(user, UserRole.ROLE_PLAYER);
+        String referee = bearer(user, UserRole.ROLE_REFEREE);
+
+        assertAll(
+                () -> mvc.perform(get(PENDING_PATH)).andExpect(status().isUnauthorized()),
+                () -> mvc.perform(pendingResults(player)).andExpect(status().isForbidden()),
+                () -> mvc.perform(pendingResults(referee).param(SIZE_PARAM, "101"))
+                        .andExpect(status().isBadRequest()),
+                () -> mvc.perform(pendingResults(referee)).andExpectAll(
+                        status().isOk(), jsonPath("$.items").isEmpty(), jsonPath(TOTAL_COUNT).value(0))
+        );
+    }
+
+    @Test
+    void filters_pending_results_by_search_and_editor_before_paging() throws Exception {
+        long owner = fixtures.organizer("pending-catalog-owner");
+        long otherOrganizer = fixtures.organizer("pending-catalog-other");
+        int refereeId = fixtures.eligibleReferee(owner);
+        long north = fixtures.team("Север");
+        long south = fixtures.team("Юг");
+        long west = fixtures.team("Запад");
+        List<Long> teams = List.of(north, south, west);
+        long league = fixtures.tournament(owner, teams, "Лига");
+        long cup = fixtures.tournament(owner, teams, "Кубок Севера");
+        long other = fixtures.tournament(otherOrganizer, teams, "Чужой Кубок Севера");
+        long leagueArena = fixtures.attachStadium(owner, league, "Поле Лиги");
+        long cupArena = fixtures.attachStadium(owner, cup, "Кубковое поле");
+        long otherArena = fixtures.attachStadium(otherOrganizer, other, "Другое поле");
+        var now = OffsetDateTime.now(ZoneOffset.UTC).withNano(0);
+        final long byTeam = fixtures.publishMatch(league, leagueArena, south, north, now.minusHours(1));
+        long byTournament = fixtures.publishMatch(cup, cupArena, south, west, now.minusHours(1));
+        long assigned = fixtures.publishMatch(other, otherArena, north, south, now.minusMinutes(15));
+        assignReferee(assigned, refereeId);
+        assignReferee(byTournament, refereeId);
+        fixtures.publishMatch(other, otherArena, west, north, now.minusMinutes(5));
+        fixtures.publishMatch(league, leagueArena, west, south, now.minusMinutes(5));
+        fixtures.publishMatch(league, leagueArena, north, south, now.plusDays(1));
+        confirmScore(fixtures.publishMatch(cup, cupArena, west, south, now.minusMinutes(10)));
+
+        String organizer = bearer(owner, UserRole.ROLE_ORGANIZER);
+        String referee = bearer(owner, UserRole.ROLE_REFEREE);
+        String both = bearer(owner, UserRole.ROLE_ORGANIZER, UserRole.ROLE_REFEREE);
+
+        assertAll(
+                expectPendingPage(organizer, 0, byTournament, 2),
+                expectPendingPage(organizer, 1, byTeam, 2),
+                expectPendingPage(referee, 0, assigned, 2),
+                expectPendingPage(referee, 1, byTournament, 2),
+                expectPendingPage(both, 0, assigned, 3),
+                expectPendingPage(both, 2, byTeam, 3)
+        );
     }
 
     @Test
@@ -209,18 +267,38 @@ class MatchResultsReadHttpTests {
                 """).param("match", match).update();
     }
 
-    private String bearer(long user, UserRole role) {
-        return "Bearer " + issuer.issue(new UserLoginResult(user, "result-viewer", Set.of(role)));
+    private void assignReferee(long match, int referee) {
+        jdbc.sql("UPDATE matches SET referee_id = :referee WHERE match_id = :match")
+                .param("referee", referee).param("match", match).update();
+    }
+
+    private String bearer(long user, UserRole... roles) {
+        return "Bearer " + issuer.issue(new UserLoginResult(user, "result-viewer", Set.of(roles)));
+    }
+
+    private Executable expectPendingPage(String auth, int page, long match, int total) {
+        return () -> mvc.perform(pendingResults(auth).param("query", "  сЕВЕР  ")
+                        .param(SIZE_PARAM, "1").param("page", Integer.toString(page)))
+                .andExpectAll(
+                        status().isOk(), jsonPath("$.items.length()").value(1),
+                        jsonPath(FIRST_ID).value(match), jsonPath(TOTAL_COUNT).value(total),
+                        jsonPath("$.items[0].score").doesNotHaveJsonPath()
+                );
+    }
+
+    private static MockHttpServletRequestBuilder pendingResults(String auth) {
+        return get(PENDING_PATH).header(HttpHeaders.AUTHORIZATION, auth);
     }
 
     private static MockHttpServletRequestBuilder searchPage(String auth, String page) {
         return get(RESULTS_PATH).header(HttpHeaders.AUTHORIZATION, auth)
-                .param("query", "  пОЛИТЕХ  ").param("page", page).param("size", "1");
+                .param("query", "  пОЛИТЕХ  ").param("page", page).param(SIZE_PARAM, "1");
     }
 
     private static MockHttpServletRequestBuilder searchFirstPage(String path, String auth, String query) {
         // При полной странице Spring Data выполняет запрос подсчёта.
-        return get(path).header(HttpHeaders.AUTHORIZATION, auth).param("query", query).param("size", "1");
+        return get(path).header(HttpHeaders.AUTHORIZATION, auth)
+                .param("query", query).param(SIZE_PARAM, "1");
     }
 
     private static Executable expectOnlyMatch(ResultActions response, long match) {
