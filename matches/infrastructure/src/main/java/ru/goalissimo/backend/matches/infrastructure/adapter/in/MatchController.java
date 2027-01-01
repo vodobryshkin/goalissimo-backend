@@ -5,6 +5,9 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -33,6 +36,11 @@ public class MatchController {
      * Путь к списку завершённых матчей с подтверждённым счётом.
      */
     public static final String RESULTS_PATH = "/api/v1/matches/results";
+
+    /**
+     * Путь к списку завершённых матчей, ожидающих подтверждения счёта.
+     */
+    public static final String PENDING_RESULTS_PATH = "/api/v1/matches/pending-results";
 
     /**
      * Путь к карточке опубликованного матча.
@@ -105,6 +113,37 @@ public class MatchController {
     ) {
         validateOffset(page, size);
         return pageResponse(matches.listResults(query, page, size));
+    }
+
+    /**
+     * Список завершённых матчей без подтверждённого счёта.
+     *
+     * @apiNote Организатор видит матчи своих турниров, судья видит матчи, на которые назначен.
+     *     Для пользователя с обеими ролями список объединяет доступные матчи. Наличие событий
+     *     на выдачу не влияет. Поиск и проверка доступа выполняются до пагинации. Порядок —
+     *     по времени окончания от новых к старым, при равном времени — по убыванию ID.
+     *
+     * @param query часть названия турнира или любой из двух команд без учёта регистра.
+     *     Пробелы по краям удаляются. Пустое значение возвращает матчи без поиска
+     * @param page номер страницы с нуля, по умолчанию 0
+     * @param size размер страницы от 1 до 100, по умолчанию 20
+     * @param jwt проверенный токен пользователя
+     * @return 200 со страницей доступных матчей, 400 при неверной пагинации,
+     *     401 без действительного JWT, 403 без роли организатора или судьи
+     * @ignoreParams jwt
+     */
+    @GetMapping(value = PENDING_RESULTS_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasAnyAuthority('ROLE_ORGANIZER', 'ROLE_REFEREE')")
+    public MatchPageResponse listPendingResults(
+            @RequestParam(name = "query", required = false, defaultValue = "") String query,
+            @RequestParam(name = "page", required = false, defaultValue = "0") @Min(0) int page,
+            @RequestParam(name = "size", required = false, defaultValue = "20") @Min(1) @Max(100)
+            int size,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        validateOffset(page, size);
+        var editor = JwtMatchEditor.from(jwt);
+        return pageResponse(matches.listPendingResults(editor, query, page, size));
     }
 
     /**

@@ -2,6 +2,7 @@ package ru.goalissimo.backend.matches.infrastructure.persistence.repository;
 
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -25,6 +26,28 @@ public interface MatchRepository extends JpaRepository<MatchEntity, Long> {
                  OR firstTeam.title ILIKE :titlePattern ESCAPE '\\'
                  OR secondTeam.title ILIKE :titlePattern ESCAPE '\\')
             """;
+
+    /** Связывает матч с владельцем турнира и назначенным судьёй. */
+    String MATCH_EDITORS =
+            """
+            FROM matches m
+            JOIN tournaments tournament ON tournament.tournament_id = m.tournament_id
+            JOIN organizers o ON o.organizer_id = tournament.organizer_id
+            LEFT JOIN referees r ON r.referee_id = m.referee_id
+            """;
+
+    /** Сопоставляет роли пользователя с его участием в матче. */
+    String EDITOR_FILTER =
+            """
+            AND ((:organizer AND o.user_id = :userId) OR (:referee AND r.user_id = :userId))
+            """;
+
+    /** Фильтрует доступные матчи до выбора страницы и подсчёта её общего размера. */
+    String PENDING_RESULTS_FILTER = MATCH_EDITORS
+            + "JOIN teams firstTeam ON firstTeam.team_id = m.first_team_id\n"
+            + "JOIN teams secondTeam ON secondTeam.team_id = m.second_team_id\n"
+            + "WHERE m.end_time <= :endedBy AND m.result_confirmed_at IS NULL\n"
+            + EDITOR_FILTER + TITLE_FILTER;
 
     /**
      * Читает страницу ближайших матчей и определяет общее число записей.
@@ -73,6 +96,21 @@ public interface MatchRepository extends JpaRepository<MatchEntity, Long> {
             Pageable pageable
     );
 
+    /** Выбирает страницу идентификаторов завершённых матчей без подтверждённого счёта. */
+    @Query(value = "SELECT m.match_id " + PENDING_RESULTS_FILTER
+            + "ORDER BY m.end_time DESC, m.match_id DESC",
+            countQuery = "SELECT COUNT(*) " + PENDING_RESULTS_FILTER, nativeQuery = true)
+    Page<Long> findPendingResultIds(
+            @Param("endedBy") Instant endedBy, @Param("titlePattern") String titlePattern,
+            @Param("userId") long userId, @Param("organizer") boolean organizer,
+            @Param("referee") boolean referee, Pageable pageable
+    );
+
+    /** Загружает карточки выбранной страницы с командами, турнирами и стадионами. */
+    @EntityGraph(attributePaths = {"tournament", "firstTeam", "secondTeam", "stadium"})
+    @Query("SELECT m FROM MatchEntity m WHERE m.id IN :ids ORDER BY m.end DESC, m.id DESC")
+    List<MatchEntity> findDetailsByIds(@Param("ids") List<Long> ids);
+
     /** Читает карточку одного опубликованного матча. */
     @EntityGraph(attributePaths = {"tournament", "firstTeam", "secondTeam", "stadium"})
     @Query("SELECT m FROM MatchEntity m WHERE m.id = :matchId")
@@ -84,19 +122,12 @@ public interface MatchRepository extends JpaRepository<MatchEntity, Long> {
     Optional<MatchEntity> findForUpdate(@Param("matchId") long matchId);
 
     /** Проверяет владельца турнира и назначенного судью с учётом ролей из JWT. */
-    @Query(value =
-            """
-            SELECT EXISTS (
-                SELECT 1 FROM matches m
-                JOIN tournaments t ON t.tournament_id = m.tournament_id
-                JOIN organizers o ON o.organizer_id = t.organizer_id
-                LEFT JOIN referees r ON r.referee_id = m.referee_id
-                WHERE m.match_id = ?1 AND (
-                    (?3 AND o.user_id = ?2) OR (?4 AND r.user_id = ?2)
-                )
-            )
-            """, nativeQuery = true)
-    boolean canEdit(long matchId, long userId, boolean organizer, boolean referee);
+    @Query(value = "SELECT EXISTS (SELECT 1 " + MATCH_EDITORS + "WHERE m.match_id = :matchId "
+            + EDITOR_FILTER + ")", nativeQuery = true)
+    boolean canEdit(
+            @Param("matchId") long matchId, @Param("userId") long userId,
+            @Param("organizer") boolean organizer, @Param("referee") boolean referee
+    );
 
     /**
      * Блокирует запись матча для согласования назначения с записью событий и счёта.
